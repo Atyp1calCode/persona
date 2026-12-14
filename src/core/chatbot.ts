@@ -1,5 +1,5 @@
 import type { LLMAdapter, Message } from '../adapters/types.js'
-import type { Retriever } from '../rag/retriever.js'
+import { describeLore, type Retriever, type Speaker } from '../rag/retriever.js'
 import type { FactExtractor } from './factExtractor.js'
 import { createLogger, type Logger } from './logger.js'
 import {
@@ -14,6 +14,10 @@ import {
 export interface ChatOptions {
   /** Scopes lore retrieval and fact extraction to a chat ('' = global). Used for group chats. */
   loreScope?: string
+  /** Who is speaking; facts extracted from this message are recorded against them. */
+  speaker?: Speaker
+  /** Other group members this message concerns (e.g. whose message is quoted). */
+  mentionedUserIds?: string[]
   /** Operator-maintained notes about the current speaker, injected as background context. */
   userNotes?: string[]
   /** Personality traits for the character the bot plays in this chat, layered onto the system prompt. */
@@ -23,6 +27,8 @@ export interface ChatOptions {
 export interface ObserveOptions {
   /** Scope for facts extracted from the observed message ('' = global). */
   loreScope?: string
+  /** Who sent the observed message; extracted facts are recorded against them. */
+  speaker?: Speaker
 }
 
 export interface Chatbot {
@@ -39,13 +45,20 @@ export function createChatbot(
   logger: Logger = createLogger(),
 ): Chatbot {
   // Fire-and-forget: distills a message into facts and stores the novel ones (capped, deduped).
-  function extractFacts(userMessage: string, assistantMessage: string, loreScope: string): void {
+  function extractFacts(
+    userMessage: string,
+    assistantMessage: string,
+    loreScope: string,
+    speaker?: Speaker,
+  ): void {
     if (!factExtractor) return
     factExtractor
       .extract(userMessage, assistantMessage)
       .then((facts) =>
         Promise.all(
-          facts.slice(0, MAX_FACTS_PER_MESSAGE).map((fact) => retriever.addFact(fact, loreScope)),
+          facts
+            .slice(0, MAX_FACTS_PER_MESSAGE)
+            .map((fact) => retriever.addFact(fact, loreScope, speaker)),
         ),
       )
       .catch((err) => logger.error('chatbot: fact extraction failed', err))
@@ -53,12 +66,18 @@ export function createChatbot(
 
   return {
     async *chat(userMessage, sessionId, options = {}) {
-      const { loreScope = '', userNotes, personaLore } = options
-      const { lore, recall, recent } = await retriever.retrieve(userMessage, sessionId, loreScope)
+      const { loreScope = '', speaker, mentionedUserIds = [], userNotes, personaLore } = options
+      const subjectIds = speaker ? [speaker.id, ...mentionedUserIds] : mentionedUserIds
+      const { lore, recall, recent } = await retriever.retrieve(
+        userMessage,
+        sessionId,
+        loreScope,
+        subjectIds,
+      )
 
       const contextParts: string[] = []
       if (lore.length > 0) {
-        contextParts.push('## Background knowledge\n' + lore.map((r) => r.text).join('\n'))
+        contextParts.push('## Background knowledge\n' + lore.map(describeLore).join('\n'))
       }
       if (userNotes && userNotes.length > 0) {
         contextParts.push('## Notes about the current speaker\n' + userNotes.join('\n'))
@@ -102,14 +121,14 @@ export function createChatbot(
         .saveExchange(userMessage, fullResponse, sessionId)
         .catch((err) => logger.error('chatbot: saveExchange failed', err))
 
-      extractFacts(userMessage, fullResponse, loreScope)
+      extractFacts(userMessage, fullResponse, loreScope, speaker)
     },
 
     async observe(userMessage, sessionId, options = {}) {
       await retriever.saveExchange(userMessage, '', sessionId)
       // Short messages ("lol", "ok") can't carry personal facts — skip the extraction call.
       if (userMessage.length >= OBSERVED_FACT_MIN_LENGTH) {
-        extractFacts(userMessage, '', options.loreScope ?? '')
+        extractFacts(userMessage, '', options.loreScope ?? '', options.speaker)
       }
     },
   }

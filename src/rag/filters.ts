@@ -27,3 +27,13 @@ export function chatSessionFilter(sessionId: string): string {
 export function loreScopeFilter(scope: string): string {
   return `type = 'lore' AND ${SESSION_ID} = ${quoteLiteral(scope)}`
 }
+
+/**
+ * Filter matching the facts recorded for one user within a scope. The user id lives in the
+ * metadata JSON (no schema change), so this is a coarse LIKE prefilter — callers must still
+ * confirm the parsed `userId` to rule out pattern-wildcard false positives.
+ */
+export function userFactsFilter(scope: string, userId: string): string {
+  const needle = JSON.stringify({ userId }).slice(1, -1)
+  return `${loreScopeFilter(scope)} AND metadata LIKE ${quoteLiteral(`%${needle}%`)}`
+}

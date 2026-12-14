@@ -1,7 +1,7 @@
 import * as lancedb from '@lancedb/lancedb'
 import { randomUUID } from 'crypto'
 import { LANCEDB_TABLE, DEFAULT_SEARCH_LIMIT, LANCEDB_SCAN_LIMIT } from '../constants.js'
-import { chatSessionFilter } from './filters.js'
+import { chatSessionFilter, loreScopeFilter } from './filters.js'
 
 export interface MemoryRecord {
   id: string
@@ -19,6 +19,8 @@ export interface VectorStore {
   search(vector: number[], limit?: number, filter?: string): Promise<MemoryRecord[]>
   listByType(type: 'lore' | 'chat'): Promise<MemoryRecord[]>
   getRecentBySession(sessionId: string, limit: number): Promise<MemoryRecord[]>
+  /** Every lore record (facts included) visible in a scope. */
+  listLoreByScope(scope: string): Promise<MemoryRecord[]>
   delete(id: string): Promise<void>
   deleteBySession(sessionId: string): Promise<void>
 }
@@ -85,10 +87,27 @@ export async function createVectorStore(path: string): Promise<VectorStore> {
       .slice(-limit)
   }
 
+  async function listLoreByScope(scope: string): Promise<MemoryRecord[]> {
+    if (!table) return []
+    return (await table
+      .query()
+      .where(loreScopeFilter(scope))
+      .limit(LANCEDB_SCAN_LIMIT)
+      .toArray()) as unknown as MemoryRecord[]
+  }
+
   async function deleteBySession(sessionId: string): Promise<void> {
     if (!table) return
     await table.delete(chatSessionFilter(sessionId))
   }
 
-  return { insert, search, listByType, getRecentBySession, delete: del, deleteBySession }
+  return {
+    insert,
+    search,
+    listByType,
+    getRecentBySession,
+    listLoreByScope,
+    delete: del,
+    deleteBySession,
+  }
 }

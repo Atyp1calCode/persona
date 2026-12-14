@@ -41,6 +41,7 @@ describe('createRetriever', () => {
       search: vi.fn().mockResolvedValue([]),
       listByType: vi.fn().mockResolvedValue([]),
       getRecentBySession: vi.fn().mockResolvedValue([]),
+      listLoreByScope: vi.fn().mockResolvedValue([]),
       delete: vi.fn().mockResolvedValue(undefined),
       deleteBySession: vi.fn().mockResolvedValue(undefined),
     }
@@ -140,6 +141,109 @@ describe('createRetriever', () => {
       expect(store.search).toHaveBeenCalledWith(VECTOR, 4, "type = 'lore' AND `sessionId` = ''")
       expect(store.search).toHaveBeenCalledWith(VECTOR, 3, expect.stringContaining('chat'))
       expect(store.getRecentBySession).toHaveBeenCalledWith('s1', 2)
+    })
+  })
+
+  describe('per-person facts', () => {
+    const fact = (id: string, userId: string, userName: string, username?: string) =>
+      makeRecord({
+        id,
+        text: `${userName} fact ${id}`,
+        sessionId: '-100',
+        metadata: JSON.stringify({ name: 'fact', userId, userName, username }),
+      })
+    const alexFact = fact('a1', '7', 'Alex', 'alexj')
+    const samFact = fact('s1', '8', 'Sam', 'samw')
+
+    // The store mock answers per-user searches from a fixed set, like the real LIKE prefilter.
+    function stubPeople() {
+      vi.mocked(store.listLoreByScope).mockResolvedValue([alexFact, samFact])
+      vi.mocked(store.search).mockImplementation(async (_v, _l, filter) => {
+        if (filter?.includes('"userId":"8"')) return [samFact]
+        if (filter?.includes('"userId":"7"')) return [alexFact]
+        return []
+      })
+    }
+
+    it('includes the facts of every subject id, scoped to the group', async () => {
+      stubPeople()
+      const { lore } = await createRetriever(store, embedder).retrieve('hi', 's1', '-100', ['7'])
+      expect(lore.map((r) => r.id)).toEqual(['a1'])
+      expect(store.search).toHaveBeenCalledWith(
+        VECTOR,
+        DEFAULT_LORE_LIMIT,
+        expect.stringContaining("`sessionId` = '-100'"),
+      )
+    })
+
+    it('finds a mentioned member by name or @username without being told their id', async () => {
+      stubPeople()
+      const byName = await createRetriever(store, embedder).retrieve(
+        'where does alex live?',
+        's1',
+        '-100',
+      )
+      expect(byName.lore.map((r) => r.id)).toEqual(['a1'])
+      const byHandle = await createRetriever(store, embedder).retrieve(
+        'ask @SamW about it',
+        's1',
+        '-100',
+      )
+      expect(byHandle.lore.map((r) => r.id)).toEqual(['s1'])
+    })
+
+    it('does not match a name inside a longer word', async () => {
+      stubPeople()
+      const { lore } = await createRetriever(store, embedder).retrieve(
+        'the Samsung phone',
+        's1',
+        '-100',
+      )
+      expect(lore).toEqual([])
+    })
+
+    it('returns both people when two members share a first name', async () => {
+      const otherAlex = fact('a2', '9', 'Alex', 'alexb')
+      vi.mocked(store.listLoreByScope).mockResolvedValue([alexFact, otherAlex])
+      vi.mocked(store.search).mockImplementation(async (_v, _l, filter) =>
+        filter?.includes('"userId":"9"')
+          ? [otherAlex]
+          : filter?.includes('"userId":"7"')
+            ? [alexFact]
+            : [],
+      )
+      const { lore } = await createRetriever(store, embedder).retrieve(
+        'what does Alex do?',
+        's1',
+        '-100',
+      )
+      expect(lore.map((r) => r.id).sort()).toEqual(['a1', 'a2'])
+    })
+
+    it('drops LIKE false positives and de-duplicates against group-wide results', async () => {
+      vi.mocked(store.listLoreByScope).mockResolvedValue([alexFact])
+      vi.mocked(store.search).mockImplementation(async (_v, _l, filter) =>
+        filter?.includes('LIKE') ? [alexFact, samFact] : [alexFact],
+      )
+      const { lore } = await createRetriever(store, embedder).retrieve('hi', 's1', '-100', ['7'])
+      expect(lore.map((r) => r.id)).toEqual(['a1'])
+    })
+
+    it('skips the member scan outside groups', async () => {
+      await createRetriever(store, embedder).retrieve('hi', 's1')
+      expect(store.listLoreByScope).not.toHaveBeenCalled()
+    })
+
+    it('stores the speaker with the fact and dedupes only against their own facts', async () => {
+      const speaker = { id: '7', name: 'Alex', username: 'alexj' }
+      await createRetriever(store, embedder).addFact('Alex lives in Camden', '-100', speaker)
+      expect(store.search).toHaveBeenCalledWith(VECTOR, 1, expect.stringContaining('"userId":"7"'))
+      expect(JSON.parse(vi.mocked(store.insert).mock.calls[0][0][0].metadata)).toEqual({
+        name: 'fact',
+        userId: '7',
+        userName: 'Alex',
+        username: 'alexj',
+      })
     })
   })
 

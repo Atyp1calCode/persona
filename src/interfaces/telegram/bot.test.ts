@@ -71,7 +71,7 @@ function makeGroupCtx(
     ? { from: { id: 999000 } }
     : quoted
       ? {
-          from: { first_name: quoted.first_name ?? 'Sam', username: quoted.username },
+          from: { id: 8, first_name: quoted.first_name ?? 'Sam', username: quoted.username },
           text: quoted.text,
         }
       : undefined
@@ -249,6 +249,7 @@ describe('createTelegramBot', () => {
 
       expect(chatbot.observe).toHaveBeenCalledWith('Alex (@alexj): lunch anyone?', '-100', {
         loreScope: '-100',
+        speaker: { id: '7', name: 'Alex', username: 'alexj' },
       })
       expect(chatbot.chat).not.toHaveBeenCalled()
       expect(ctx.reply).not.toHaveBeenCalled()
@@ -261,6 +262,8 @@ describe('createTelegramBot', () => {
 
       expect(chatbot.chat).toHaveBeenCalledWith('Alex: what time is it?', '-100', {
         loreScope: '-100',
+        speaker: { id: '7', name: 'Alex', username: undefined },
+        mentionedUserIds: [],
         userNotes: undefined,
       })
       expect(chatbot.observe).not.toHaveBeenCalled()
@@ -273,6 +276,8 @@ describe('createTelegramBot', () => {
 
       expect(chatbot.chat).toHaveBeenCalledWith('Alex: yes please', '-100', {
         loreScope: '-100',
+        speaker: { id: '7', name: 'Alex', username: undefined },
+        mentionedUserIds: [],
         userNotes: undefined,
       })
     })
@@ -292,7 +297,12 @@ describe('createTelegramBot', () => {
         '[Quoting Sam (@samw): "goths are just theater kids in mourning"]\n' +
           'Alex: what do you think of this?',
         '-100',
-        { loreScope: '-100', userNotes: undefined },
+        {
+          loreScope: '-100',
+          speaker: { id: '7', name: 'Alex', username: undefined },
+          mentionedUserIds: ['8'],
+          userNotes: undefined,
+        },
       )
     })
 
@@ -303,6 +313,8 @@ describe('createTelegramBot', () => {
 
       expect(chatbot.chat).toHaveBeenCalledWith('Alex: yes please', '-100', {
         loreScope: '-100',
+        speaker: { id: '7', name: 'Alex', username: undefined },
+        mentionedUserIds: [],
         userNotes: undefined,
       })
     })
@@ -315,6 +327,8 @@ describe('createTelegramBot', () => {
 
       expect(chatbot.chat).toHaveBeenCalledWith('Alex: hi', '-100', {
         loreScope: '-100',
+        speaker: { id: '7', name: 'Alex', username: undefined },
+        mentionedUserIds: [],
         userNotes: ['My neighbour', 'Prefers to be called Alex'],
       })
     })
@@ -371,6 +385,8 @@ describe('createTelegramBot', () => {
 
       expect(chatbot.chat).toHaveBeenCalledWith('Alex: hi', '-100', {
         loreScope: '-100',
+        speaker: { id: '7', name: 'Alex', username: undefined },
+        mentionedUserIds: [],
         userNotes: undefined,
         personaLore: ['You are Annabel'],
       })

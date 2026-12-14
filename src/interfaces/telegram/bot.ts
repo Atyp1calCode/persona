@@ -51,6 +51,11 @@ export function createTelegramBot(
     return from?.username ? `${name} (@${from.username})` : name
   }
 
+  const toSpeaker = (from: { id: number; first_name?: string; username?: string } | undefined) =>
+    from
+      ? { id: String(from.id), name: from.first_name ?? 'Someone', username: from.username }
+      : undefined
+
   bot.on('message:text', async (ctx, next) => {
     if (!isAllowed(ctx.chat.id, ctx.from?.id)) return
     if (ctx.message.entities?.some((e) => e.type === 'bot_command')) return next()
@@ -75,13 +80,25 @@ export function createTelegramBot(
     const isGroup = ctx.chat.type === 'group' || ctx.chat.type === 'supergroup'
     if (isGroup) {
       const speaker = formatSpeaker(ctx.from)
+      const speakerInfo = toSpeaker(ctx.from)
+      // Members this message points at structurally: whoever's message is quoted, plus
+      // "text mentions" (users without a username). @username mentions are resolved by name.
+      const mentionedUserIds = [
+        ...(quoted?.from?.id !== undefined && !quotedIsBot ? [quoted.from.id] : []),
+        ...(ctx.message.entities ?? []).flatMap((e) =>
+          e.type === 'text_mention' && e.user.id !== ctx.me?.id ? [e.user.id] : [],
+        ),
+      ].map(String)
       const mention = `@${ctx.me.username}`
       const isAddressed = ctx.message.text.includes(mention) || quotedIsBot
 
       if (!isAddressed) {
         // Not talking to the bot: remember the message (with attribution) but stay silent.
         chatbot
-          .observe(`${speaker}: ${userMessage}`, sessionId, { loreScope: String(ctx.chat.id) })
+          .observe(`${speaker}: ${userMessage}`, sessionId, {
+            loreScope: String(ctx.chat.id),
+            speaker: speakerInfo,
+          })
           .catch((err) => logger.error('telegram: failed to observe group message', err))
         return
       }
@@ -89,6 +106,8 @@ export function createTelegramBot(
       userMessage = withQuote(speaker, userMessage.replaceAll(mention, '').trim())
       chatOptions = {
         loreScope: String(ctx.chat.id),
+        speaker: speakerInfo,
+        mentionedUserIds,
         userNotes: ctx.from ? userNotes.get(ctx.from.id) : undefined,
         personaLore: groupLore.get(ctx.chat.id),
       }

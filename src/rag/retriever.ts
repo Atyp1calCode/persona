@@ -1,6 +1,6 @@
 import type { Embedder } from './embedder.js'
 import type { MemoryRecord, VectorStore } from './vectorStore.js'
-import { chatSessionFilter, loreScopeFilter } from './filters.js'
+import { chatSessionFilter, loreScopeFilter, userFactsFilter } from './filters.js'
 import {
   DEFAULT_RECENT_TURNS,
   DEFAULT_RECALL_LIMIT,
@@ -12,6 +12,55 @@ import {
 export interface Turn {
   user: string
   assistant: string
+}
+
+/** The group member a fact was learned from; ids are opaque strings (Telegram user ids). */
+export interface Speaker {
+  id: string
+  name: string
+  username?: string
+}
+
+interface FactMetadata {
+  userId?: string
+  userName?: string
+  username?: string
+}
+
+function parseFactMetadata(record: MemoryRecord): FactMetadata {
+  try {
+    return JSON.parse(record.metadata) as FactMetadata
+  } catch {
+    return {}
+  }
+}
+
+function formatPerson(name: string, username?: string): string {
+  return username ? `${name} (@${username})` : name
+}
+
+/** Renders a lore record for the prompt, labelled with the person it is about when known. */
+export function describeLore(record: MemoryRecord): string {
+  const { userName, username } = parseFactMetadata(record)
+  return userName ? `[about ${formatPerson(userName, username)}] ${record.text}` : record.text
+}
+
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** Ids of known group members whose name or @username appears in the query. */
+function findMentionedUserIds(query: string, scopeLore: MemoryRecord[]): string[] {
+  const members = new Map<string, FactMetadata>()
+  for (const record of scopeLore) {
+    const meta = parseFactMetadata(record)
+    if (meta.userId) members.set(meta.userId, meta)
+  }
+  const mentions = (term: string) =>
+    new RegExp(`(?<![\\p{L}\\p{N}_])${escapeRegExp(term)}(?![\\p{L}\\p{N}_])`, 'iu').test(query)
+  return [...members]
+    .filter(
+      ([, m]) => (m.userName && mentions(m.userName)) || (m.username && mentions(`@${m.username}`)),
+    )
+    .map(([id]) => id)
 }
 
 export interface RetrievedContext {
@@ -31,12 +80,24 @@ export interface RetrieverOptions {
 }
 
 export interface Retriever {
-  /** `loreScope` limits lore to global entries plus those scoped to that chat ('' = global only). */
-  retrieve(query: string, sessionId: string, loreScope?: string): Promise<RetrievedContext>
+  /**
+   * `loreScope` limits lore to global entries plus those scoped to that chat ('' = global only).
+   * `subjectIds` are group members whose facts must be included (the speaker, anyone quoted);
+   * members whose name or @username appears in the query are added automatically.
+   */
+  retrieve(
+    query: string,
+    sessionId: string,
+    loreScope?: string,
+    subjectIds?: string[],
+  ): Promise<RetrievedContext>
   saveExchange(userMsg: string, assistantMsg: string, sessionId: string): Promise<void>
   addLore(name: string, content: string, scope?: string): Promise<string>
-  /** Stores an extracted fact unless a near-duplicate already exists in the scope; null = skipped. */
-  addFact(content: string, scope: string): Promise<string | null>
+  /**
+   * Stores an extracted fact unless a near-duplicate already exists (for the same speaker, when
+   * given, otherwise anywhere in the scope); null = skipped.
+   */
+  addFact(content: string, scope: string, speaker?: Speaker): Promise<string | null>
 }
 
 function parseExchange(record: MemoryRecord): Turn {
@@ -64,14 +125,34 @@ export function createRetriever(
   const isRelevant = (r: MemoryRecord) => r.distance === undefined || r.distance <= maxDistance
 
   return {
-    async retrieve(query, sessionId, loreScope = '') {
+    async retrieve(query, sessionId, loreScope = '', subjectIds = []) {
       const vector = await embedder.embed(query)
-      const [lore, semantic, recentRecords] = await Promise.all([
+      const [groupLore, semantic, recentRecords, scopeLore] = await Promise.all([
         store.search(vector, loreLimit, loreScopeFilter(loreScope)),
         // Over-fetch so that, after removing the recent window, recallLimit older matches remain.
         store.search(vector, recallLimit + recentTurns, chatSessionFilter(sessionId)),
         store.getRecentBySession(sessionId, recentTurns),
+        // Per-person facts only exist in groups; skip the member scan for global/private scope.
+        loreScope ? store.listLoreByScope(loreScope) : Promise.resolve([]),
       ])
+
+      // Everyone this message concerns gets their own facts fetched, so a question about
+      // someone is answered from that person's record rather than hoping it ranks in the
+      // group-wide top results.
+      const subjects = [...new Set([...subjectIds, ...findMentionedUserIds(query, scopeLore)])]
+      const personFacts = await Promise.all(
+        subjects.map(async (userId) =>
+          (await store.search(vector, loreLimit, userFactsFilter(loreScope, userId))).filter(
+            (r) => parseFactMetadata(r).userId === userId,
+          ),
+        ),
+      )
+      const seen = new Set<string>()
+      const lore = [...personFacts.flat(), ...groupLore].filter((r) => {
+        if (seen.has(r.id)) return false
+        seen.add(r.id)
+        return true
+      })
 
       const recentIds = new Set(recentRecords.map((r) => r.id))
       const recall = semantic
@@ -109,9 +190,10 @@ export function createRetriever(
       ])
     },
 
-    async addFact(content, scope) {
+    async addFact(content, scope, speaker) {
       const vector = await embedder.embed(content)
-      const [nearest] = await store.search(vector, 1, loreScopeFilter(scope))
+      const dedupeFilter = speaker ? userFactsFilter(scope, speaker.id) : loreScopeFilter(scope)
+      const [nearest] = await store.search(vector, 1, dedupeFilter)
       if (nearest?.distance !== undefined && nearest.distance <= FACT_DEDUPE_MAX_DISTANCE) {
         return null
       }
@@ -121,7 +203,16 @@ export function createRetriever(
           vector,
           type: 'lore',
           sessionId: scope,
-          metadata: JSON.stringify({ name: 'fact' }),
+          metadata: JSON.stringify(
+            speaker
+              ? {
+                  name: 'fact',
+                  userId: speaker.id,
+                  userName: speaker.name,
+                  username: speaker.username,
+                }
+              : { name: 'fact' },
+          ),
         },
       ])
       return id

@@ -87,7 +87,10 @@ export const CONTEXT_USAGE_NOTE =
   'But when the current message asks something these facts can actually answer, use them — ' +
   'give the real, specific answer instead of a vague or generic one. Prioritise the ongoing ' +
   'conversation above; if background context conflicts with what the user is saying now, follow ' +
-  'the current conversation.'
+  'the current conversation. ' +
+  'Facts tagged [about NAME] belong to that person only — never attribute them to anyone else. ' +
+  'When asked about a person, answer only from the facts tagged with them; if none of the ' +
+  'facts cover the question, say you do not know — never guess or invent details about people.'
 
 // Telegram
 export const TELEGRAM_API_BASE_URL = 'https://api.telegram.org'

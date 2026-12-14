@@ -46,7 +46,7 @@ describe('createChatbot', () => {
   it('retrieves context before calling the LLM', async () => {
     for await (const _ of createChatbot(llm, retriever).chat('hi', 'session-1')) {
     }
-    expect(retriever.retrieve).toHaveBeenCalledWith('hi', 'session-1', '')
+    expect(retriever.retrieve).toHaveBeenCalledWith('hi', 'session-1', '', [])
   })
 
   it('uses the default system prompt when none is provided', async () => {
@@ -182,8 +182,68 @@ describe('createChatbot', () => {
     )) {
     }
     await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(retriever.retrieve).toHaveBeenCalledWith('Alex: I live in Berlin', 's1', '-100')
-    expect(retriever.addFact).toHaveBeenCalledWith('Alex lives in Berlin', '-100')
+    expect(retriever.retrieve).toHaveBeenCalledWith('Alex: I live in Berlin', 's1', '-100', [])
+    expect(retriever.addFact).toHaveBeenCalledWith('Alex lives in Berlin', '-100', undefined)
+  })
+
+  it('records facts against the speaker and fetches facts for them and anyone mentioned', async () => {
+    const factExtractor: FactExtractor = {
+      extract: vi.fn().mockResolvedValue(['Alex lives in Berlin']),
+    }
+    const speaker = { id: '7', name: 'Alex', username: 'alexj' }
+    for await (const _ of createChatbot(llm, retriever, undefined, factExtractor).chat(
+      'Alex (@alexj): hi',
+      's1',
+      { loreScope: '-100', speaker, mentionedUserIds: ['8'] },
+    )) {
+    }
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(retriever.retrieve).toHaveBeenCalledWith('Alex (@alexj): hi', 's1', '-100', ['7', '8'])
+    expect(retriever.addFact).toHaveBeenCalledWith('Alex lives in Berlin', '-100', speaker)
+  })
+
+  it('records facts from observed messages against the sender', async () => {
+    const factExtractor: FactExtractor = {
+      extract: vi.fn().mockResolvedValue(['Maria flies to Lisbon on the 20th']),
+    }
+    const speaker = { id: '9', name: 'Maria' }
+    await createChatbot(llm, retriever, undefined, factExtractor).observe(
+      'Maria: I fly to Lisbon on the 20th',
+      's1',
+      { loreScope: '-100', speaker },
+    )
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(retriever.addFact).toHaveBeenCalledWith(
+      'Maria flies to Lisbon on the 20th',
+      '-100',
+      speaker,
+    )
+  })
+
+  it('labels person facts with who they are about in the prompt', async () => {
+    vi.mocked(retriever.retrieve).mockResolvedValue({
+      lore: [
+        {
+          id: '1',
+          text: 'Sam is a nurse',
+          vector: [],
+          type: 'lore',
+          sessionId: '-100',
+          metadata: JSON.stringify({
+            name: 'fact',
+            userId: '8',
+            userName: 'Sam',
+            username: 'samw',
+          }),
+        },
+      ],
+      recall: [],
+      recent: [],
+    })
+    for await (const _ of createChatbot(llm, retriever).chat('what does Sam do?', 's1')) {
+    }
+    const systemContent = vi.mocked(llm.chat).mock.calls[0][0][0].content
+    expect(systemContent).toContain('[about Sam (@samw)] Sam is a nurse')
   })
 
   it('replays observed turns (no assistant reply) as lone user messages', async () => {
@@ -220,7 +280,11 @@ describe('createChatbot', () => {
       })
       await new Promise((resolve) => setTimeout(resolve, 0))
       expect(factExtractor.extract).toHaveBeenCalledWith(msg, '')
-      expect(retriever.addFact).toHaveBeenCalledWith('Maria flies to Lisbon on the 20th', '-100')
+      expect(retriever.addFact).toHaveBeenCalledWith(
+        'Maria flies to Lisbon on the 20th',
+        '-100',
+        undefined,
+      )
     })
 
     it('skips fact extraction for short messages', async () => {
@@ -273,8 +337,8 @@ describe('createChatbot', () => {
       )) {
       }
       await new Promise((resolve) => setTimeout(resolve, 0))
-      expect(retriever.addFact).toHaveBeenCalledWith("User's name is Dave", '')
-      expect(retriever.addFact).toHaveBeenCalledWith('User is 30', '')
+      expect(retriever.addFact).toHaveBeenCalledWith("User's name is Dave", '', undefined)
+      expect(retriever.addFact).toHaveBeenCalledWith('User is 30', '', undefined)
     })
 
     it('does not store facts when none are extracted', async () => {
