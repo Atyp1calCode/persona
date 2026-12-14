@@ -7,6 +7,7 @@ import {
   DEFAULT_LORE_LIMIT,
   DEFAULT_RELEVANCE_MAX_DISTANCE,
   FACT_DEDUPE_MAX_DISTANCE,
+  FACT_SOURCE_MAX_LENGTH,
 } from '../constants.js'
 
 export interface Turn {
@@ -79,6 +80,15 @@ export interface RetrieverOptions {
   maxDistance?: number
 }
 
+export interface FactOptions {
+  /** Skip the near-duplicate check (for facts added on purpose). */
+  skipDedupe?: boolean
+  /** The message the fact was learned from, kept on the fact for traceability. */
+  source?: string
+  /** The bot's reply to that message, when the fact was extracted from an exchange. */
+  botReply?: string
+}
+
 export interface Retriever {
   /**
    * `loreScope` limits lore to global entries plus those scoped to that chat ('' = global only).
@@ -106,7 +116,7 @@ export interface Retriever {
     content: string,
     scope: string,
     speaker?: Speaker,
-    options?: { skipDedupe?: boolean },
+    options?: FactOptions,
   ): Promise<string | null>
 }
 
@@ -200,7 +210,7 @@ export function createRetriever(
       ])
     },
 
-    async addFact(content, scope, speaker, { skipDedupe = false } = {}) {
+    async addFact(content, scope, speaker, { skipDedupe = false, source, botReply } = {}) {
       const vector = await embedder.embed(content)
       if (!skipDedupe) {
         const dedupeFilter = speaker ? userFactsFilter(scope, speaker.id) : loreScopeFilter(scope)
@@ -215,16 +225,16 @@ export function createRetriever(
           vector,
           type: 'lore',
           sessionId: scope,
-          metadata: JSON.stringify(
-            speaker
-              ? {
-                  name: 'fact',
-                  userId: speaker.id,
-                  userName: speaker.name,
-                  username: speaker.username,
-                }
-              : { name: 'fact' },
-          ),
+          metadata: JSON.stringify({
+            name: 'fact',
+            ...(speaker && {
+              userId: speaker.id,
+              userName: speaker.name,
+              username: speaker.username,
+            }),
+            source: source?.slice(0, FACT_SOURCE_MAX_LENGTH),
+            botReply: botReply?.slice(0, FACT_SOURCE_MAX_LENGTH),
+          }),
         },
       ])
       return id

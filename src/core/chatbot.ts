@@ -56,9 +56,12 @@ export function createChatbot(
       .extract(userMessage, assistantMessage)
       .then((facts) =>
         Promise.all(
-          facts
-            .slice(0, MAX_FACTS_PER_MESSAGE)
-            .map((fact) => retriever.addFact(fact, loreScope, speaker)),
+          facts.slice(0, MAX_FACTS_PER_MESSAGE).map((fact) =>
+            retriever.addFact(fact, loreScope, speaker, {
+              source: userMessage,
+              botReply: assistantMessage || undefined,
+            }),
+          ),
         ),
       )
       .catch((err) => logger.error('chatbot: fact extraction failed', err))

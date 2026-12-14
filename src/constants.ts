@@ -39,6 +39,9 @@ export const OBSERVED_FACT_MIN_LENGTH = 25
 export const MAX_FACTS_PER_MESSAGE = 3
 // Cosine distance below which two facts count as duplicates (paraphrase-level similarity).
 export const FACT_DEDUPE_MAX_DISTANCE = 0.2
+// Max chars of the originating message (and bot reply) kept on a learned fact, so a wrong
+// fact can be traced back to what produced it.
+export const FACT_SOURCE_MAX_LENGTH = 500
 
 // Cosine distance cutoff for recall: 0 = identical, 2 = opposite. Matches below this are kept.
 // The right value depends on the embedding model: text-embedding-3-small puts clearly related

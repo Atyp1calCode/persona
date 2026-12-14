@@ -55,6 +55,14 @@ describe('createFactExtractor', () => {
       expect(userMessage?.content).toContain('hi!')
     })
 
+    it('tells the model not to extract facts from the assistant or to infer them', async () => {
+      const llm = makeLLM('none')
+      await createFactExtractor(llm).extract('hello there', 'hi!')
+      const system = vi.mocked(llm.chat).mock.calls[0][0].find((m) => m.role === 'system')
+      expect(system?.content).toContain('Never extract a fact from what the Assistant said')
+      expect(system?.content).toContain('Never infer or guess')
+    })
+
     it('requests temperature 0 for deterministic output', async () => {
       const llm = makeLLM('none')
       await createFactExtractor(llm).extract('q', 'a')

@@ -184,7 +184,10 @@ describe('createChatbot', () => {
     }
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(retriever.retrieve).toHaveBeenCalledWith('Alex: I live in Berlin', 's1', '-100', [])
-    expect(retriever.addFact).toHaveBeenCalledWith('Alex lives in Berlin', '-100', undefined)
+    expect(retriever.addFact).toHaveBeenCalledWith('Alex lives in Berlin', '-100', undefined, {
+      source: 'Alex: I live in Berlin',
+      botReply: 'Hello world',
+    })
   })
 
   it('records facts against the speaker and fetches facts for them and anyone mentioned', async () => {
@@ -200,7 +203,10 @@ describe('createChatbot', () => {
     }
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(retriever.retrieve).toHaveBeenCalledWith('Alex (@alexj): hi', 's1', '-100', ['7', '8'])
-    expect(retriever.addFact).toHaveBeenCalledWith('Alex lives in Berlin', '-100', speaker)
+    expect(retriever.addFact).toHaveBeenCalledWith('Alex lives in Berlin', '-100', speaker, {
+      source: 'Alex (@alexj): hi',
+      botReply: 'Hello world',
+    })
   })
 
   it('records facts from observed messages against the sender', async () => {
@@ -218,6 +224,7 @@ describe('createChatbot', () => {
       'Maria flies to Lisbon on the 20th',
       '-100',
       speaker,
+      { source: 'Maria: I fly to Lisbon on the 20th', botReply: undefined },
     )
   })
 
@@ -285,6 +292,7 @@ describe('createChatbot', () => {
         'Maria flies to Lisbon on the 20th',
         '-100',
         undefined,
+        { source: msg, botReply: undefined },
       )
     })
 
@@ -338,8 +346,9 @@ describe('createChatbot', () => {
       )) {
       }
       await new Promise((resolve) => setTimeout(resolve, 0))
-      expect(retriever.addFact).toHaveBeenCalledWith("User's name is Dave", '', undefined)
-      expect(retriever.addFact).toHaveBeenCalledWith('User is 30', '', undefined)
+      const meta = { source: 'hi', botReply: 'Hello world' }
+      expect(retriever.addFact).toHaveBeenCalledWith("User's name is Dave", '', undefined, meta)
+      expect(retriever.addFact).toHaveBeenCalledWith('User is 30', '', undefined, meta)
     })
 
     it('does not store facts when none are extracted', async () => {

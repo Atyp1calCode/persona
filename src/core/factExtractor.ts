@@ -6,6 +6,8 @@ export interface FactExtractor {
 
 const EXTRACTION_SYSTEM_PROMPT = `You extract memorable personal facts about the speaker from a single conversation exchange.
 Only extract facts the speaker explicitly stated about themselves (age, location, job, relationships, preferences, goals, etc.).
+The Assistant line is context only. Never extract a fact from what the Assistant said, asked, or guessed. Extract a fact only when the speaker's own words state it, or clearly confirm it (e.g. answering "yes" to the Assistant's question about it).
+Never infer or guess: skills, hobbies, jobs and relationships must be plainly stated, not implied by the topic of conversation. If in doubt, leave it out.
 Return one concise statement per line.
 The message may begin with the speaker's name, e.g. "Alex (@alexj): I live in Berlin" — attribute facts to that person by name ("Alex lives in Berlin").
 That prefix is the speaker's complete identity. Never extract a name for the speaker from the message body: a name inside the message refers to someone else — usually the person or chatbot being addressed (e.g. in "Alex (@alexj): Clara, are you serious?", Clara is who Alex is talking TO, and there is no fact to extract).

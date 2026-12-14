@@ -2,7 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { createRetriever } from './retriever.js'
 import type { VectorStore, MemoryRecord } from './vectorStore.js'
 import type { Embedder } from './embedder.js'
-import { DEFAULT_RECENT_TURNS, DEFAULT_RECALL_LIMIT, DEFAULT_LORE_LIMIT } from '../constants.js'
+import {
+  DEFAULT_RECENT_TURNS,
+  DEFAULT_RECALL_LIMIT,
+  DEFAULT_LORE_LIMIT,
+  FACT_SOURCE_MAX_LENGTH,
+} from '../constants.js'
 
 const VECTOR = [0.1, 0.2, 0.3]
 
@@ -244,6 +249,17 @@ describe('createRetriever', () => {
         userName: 'Alex',
         username: 'alexj',
       })
+    })
+
+    it('keeps the originating message and bot reply on the fact, truncated', async () => {
+      const long = 'x'.repeat(FACT_SOURCE_MAX_LENGTH + 50)
+      await createRetriever(store, embedder).addFact('Alex is a nurse', '-100', undefined, {
+        source: long,
+        botReply: 'you are a nurse, right?',
+      })
+      const meta = JSON.parse(vi.mocked(store.insert).mock.calls[0][0][0].metadata)
+      expect(meta.source).toHaveLength(FACT_SOURCE_MAX_LENGTH)
+      expect(meta.botReply).toBe('you are a nurse, right?')
     })
   })
 
