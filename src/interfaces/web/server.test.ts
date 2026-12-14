@@ -11,6 +11,7 @@ function makeStore(overrides: Partial<VectorStore> = {}): VectorStore {
     search: vi.fn().mockResolvedValue([]),
     listByType: vi.fn().mockResolvedValue([]),
     getRecentBySession: vi.fn().mockResolvedValue([]),
+    listLoreByScope: vi.fn().mockResolvedValue([]),
     delete: vi.fn().mockResolvedValue(undefined),
     deleteBySession: vi.fn().mockResolvedValue(undefined),
     ...overrides,
@@ -23,6 +24,7 @@ function makeRetriever(overrides: Partial<Retriever> = {}): Retriever {
     saveExchange: vi.fn().mockResolvedValue(undefined),
     addLore: vi.fn().mockResolvedValue('new-lore-id'),
     addFact: vi.fn().mockResolvedValue('new-fact-id'),
+    updateLore: vi.fn().mockResolvedValue('updated-id'),
     ...overrides,
   }
 }
@@ -104,6 +106,87 @@ describe('createWebServer', () => {
       expect(res.status).toBe(200)
       expect(res.body).toEqual({ id: 'new-lore-id' })
       expect(retriever.addLore).toHaveBeenCalledWith('World', 'The world is round.')
+    })
+  })
+
+  describe('POST /api/facts', () => {
+    const body = { scope: '-100', userId: '7', content: 'Alex is allergic to peanuts' }
+
+    it('stores the fact against the user in that group, skipping dedupe', async () => {
+      const retriever = makeRetriever()
+      const app = createWebServer(makeChatbot(), retriever, makeStore())
+      const res = await request(app)
+        .post('/api/facts')
+        .send({ ...body, userName: 'Alex', username: '@alexj' })
+      expect(res.status).toBe(200)
+      expect(res.body).toEqual({ id: 'new-fact-id' })
+      expect(retriever.addFact).toHaveBeenCalledWith(
+        'Alex is allergic to peanuts',
+        '-100',
+        { id: '7', name: 'Alex', username: 'alexj' },
+        { skipDedupe: true },
+      )
+    })
+
+    it('fills in name and username from facts already recorded for that user', async () => {
+      const retriever = makeRetriever()
+      const store = makeStore({
+        listLoreByScope: vi.fn().mockResolvedValue([
+          {
+            id: 'f1',
+            text: 'x',
+            vector: [],
+            type: 'lore',
+            sessionId: '-100',
+            metadata: JSON.stringify({ userId: '7', userName: 'Alex', username: 'alexj' }),
+          },
+        ]),
+      })
+      const res = await request(createWebServer(makeChatbot(), retriever, store))
+        .post('/api/facts')
+        .send(body)
+      expect(res.status).toBe(200)
+      expect(retriever.addFact).toHaveBeenCalledWith(
+        'Alex is allergic to peanuts',
+        '-100',
+        { id: '7', name: 'Alex', username: 'alexj' },
+        { skipDedupe: true },
+      )
+    })
+
+    it('rejects a request without the group id', async () => {
+      const res = await request(createWebServer(makeChatbot(), makeRetriever(), makeStore()))
+        .post('/api/facts')
+        .send({ userId: '7', content: 'x' })
+      expect(res.status).toBe(400)
+    })
+
+    it('asks for userName when the user is unknown in that group', async () => {
+      const retriever = makeRetriever()
+      const res = await request(createWebServer(makeChatbot(), retriever, makeStore()))
+        .post('/api/facts')
+        .send(body)
+      expect(res.status).toBe(400)
+      expect(retriever.addFact).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('PATCH /api/lore/:id', () => {
+    it('updates the text and returns the new id', async () => {
+      const retriever = makeRetriever()
+      const res = await request(createWebServer(makeChatbot(), retriever, makeStore()))
+        .patch('/api/lore/abc')
+        .send({ content: '  Alex is vegan ' })
+      expect(res.status).toBe(200)
+      expect(res.body).toEqual({ id: 'updated-id' })
+      expect(retriever.updateLore).toHaveBeenCalledWith('abc', 'Alex is vegan')
+    })
+
+    it('returns 404 for an unknown id and 400 for empty content', async () => {
+      const retriever = makeRetriever({ updateLore: vi.fn().mockResolvedValue(null) })
+      const app = createWebServer(makeChatbot(), retriever, makeStore())
+      expect((await request(app).patch('/api/lore/nope').send({ content: 'x' })).status).toBe(404)
+      expect((await request(app).patch('/api/lore/nope').send({ content: ' ' })).status).toBe(400)
     })
   })
 

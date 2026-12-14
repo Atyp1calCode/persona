@@ -94,10 +94,20 @@ export interface Retriever {
   saveExchange(userMsg: string, assistantMsg: string, sessionId: string): Promise<void>
   addLore(name: string, content: string, scope?: string): Promise<string>
   /**
+   * Rewrites a lore/fact entry's text, keeping its scope and speaker metadata. The entry is
+   * re-embedded, so it gets a new id; null = no such entry.
+   */
+  updateLore(id: string, content: string): Promise<string | null>
+  /**
    * Stores an extracted fact unless a near-duplicate already exists (for the same speaker, when
    * given, otherwise anywhere in the scope); null = skipped.
    */
-  addFact(content: string, scope: string, speaker?: Speaker): Promise<string | null>
+  addFact(
+    content: string,
+    scope: string,
+    speaker?: Speaker,
+    options?: { skipDedupe?: boolean },
+  ): Promise<string | null>
 }
 
 function parseExchange(record: MemoryRecord): Turn {
@@ -190,12 +200,14 @@ export function createRetriever(
       ])
     },
 
-    async addFact(content, scope, speaker) {
+    async addFact(content, scope, speaker, { skipDedupe = false } = {}) {
       const vector = await embedder.embed(content)
-      const dedupeFilter = speaker ? userFactsFilter(scope, speaker.id) : loreScopeFilter(scope)
-      const [nearest] = await store.search(vector, 1, dedupeFilter)
-      if (nearest?.distance !== undefined && nearest.distance <= FACT_DEDUPE_MAX_DISTANCE) {
-        return null
+      if (!skipDedupe) {
+        const dedupeFilter = speaker ? userFactsFilter(scope, speaker.id) : loreScopeFilter(scope)
+        const [nearest] = await store.search(vector, 1, dedupeFilter)
+        if (nearest?.distance !== undefined && nearest.distance <= FACT_DEDUPE_MAX_DISTANCE) {
+          return null
+        }
       }
       const [id] = await store.insert([
         {
@@ -216,6 +228,24 @@ export function createRetriever(
         },
       ])
       return id
+    },
+
+    async updateLore(id, content) {
+      const existing = (await store.listByType('lore')).find((r) => r.id === id)
+      if (!existing) return null
+      const vector = await embedder.embed(content)
+      // Insert before deleting so a failed embed or insert never loses the original.
+      const [newId] = await store.insert([
+        {
+          text: content,
+          vector,
+          type: 'lore',
+          sessionId: existing.sessionId,
+          metadata: existing.metadata,
+        },
+      ])
+      await store.delete(id)
+      return newId
     },
 
     async addLore(name, content, scope = '') {

@@ -32,6 +32,7 @@ describe('createChatbot', () => {
       saveExchange: vi.fn().mockResolvedValue(undefined),
       addLore: vi.fn().mockResolvedValue('id'),
       addFact: vi.fn().mockResolvedValue('id'),
+      updateLore: vi.fn().mockResolvedValue('id'),
     }
   })
 

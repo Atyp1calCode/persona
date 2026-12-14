@@ -76,6 +76,58 @@ export function createWebServer(
     )
   })
 
+  // Manually records a fact about one member of one group. The group id is required because
+  // facts are scoped per group; name/username default to what is already known for that user.
+  app.post('/api/facts', async (req, res) => {
+    const { scope, userId, content, userName, username } = req.body as Record<string, unknown>
+    const isText = (v: unknown): v is string => typeof v === 'string' && v.trim() !== ''
+    if (!isText(scope) || !isText(userId) || !isText(content)) {
+      res.status(400).json({ error: 'scope (group id), userId and content are required' })
+      return
+    }
+    const id = userId.trim()
+    let name = isText(userName) ? userName.trim() : undefined
+    let handle = isText(username) ? username.trim().replace(/^@/, '') : undefined
+    if (!name || handle === undefined) {
+      const known = (await store.listLoreByScope(scope.trim()))
+        .map(
+          (r) =>
+            JSON.parse(r.metadata) as { userId?: string; userName?: string; username?: string },
+        )
+        .find((m) => m.userId === id && m.userName)
+      name ??= known?.userName
+      handle ??= known?.username
+    }
+    if (!name) {
+      res.status(400).json({
+        error: 'userName is required: no facts are recorded yet for this user in this group',
+      })
+      return
+    }
+    const factId = await retriever.addFact(
+      content.trim(),
+      scope.trim(),
+      { id, name, username: handle },
+      { skipDedupe: true },
+    )
+    res.json({ id: factId })
+  })
+
+  // Edits the text of a lore entry or fact; scope and speaker are kept. The id changes.
+  app.patch('/api/lore/:id', async (req, res) => {
+    const { content } = req.body as { content?: unknown }
+    if (typeof content !== 'string' || content.trim() === '') {
+      res.status(400).json({ error: 'content is required' })
+      return
+    }
+    const id = await retriever.updateLore(req.params.id, content.trim())
+    if (!id) {
+      res.status(404).json({ error: 'no such entry' })
+      return
+    }
+    res.json({ id })
+  })
+
   app.delete('/api/lore/:id', async (req, res) => {
     await store.delete(req.params.id)
     res.json({ ok: true })

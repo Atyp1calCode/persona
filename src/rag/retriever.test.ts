@@ -295,6 +295,35 @@ describe('createRetriever', () => {
     })
   })
 
+  describe('updateLore()', () => {
+    it('re-embeds the text, keeps scope and metadata, then removes the old entry', async () => {
+      const old = makeRecord({
+        id: 'old',
+        text: 'Alex likes tea',
+        sessionId: '-100',
+        metadata: JSON.stringify({ name: 'fact', userId: '7', userName: 'Alex' }),
+      })
+      vi.mocked(store.listByType).mockResolvedValue([old])
+      const id = await createRetriever(store, embedder).updateLore('old', 'Alex likes coffee')
+      expect(id).toBe('new-id')
+      expect(embedder.embed).toHaveBeenCalledWith('Alex likes coffee')
+      expect(store.insert).toHaveBeenCalledWith([
+        expect.objectContaining({
+          text: 'Alex likes coffee',
+          sessionId: '-100',
+          metadata: old.metadata,
+        }),
+      ])
+      expect(store.delete).toHaveBeenCalledWith('old')
+    })
+
+    it('returns null and changes nothing for an unknown id', async () => {
+      expect(await createRetriever(store, embedder).updateLore('nope', 'x')).toBeNull()
+      expect(store.insert).not.toHaveBeenCalled()
+      expect(store.delete).not.toHaveBeenCalled()
+    })
+  })
+
   describe('addLore()', () => {
     it('embeds the lore content', async () => {
       await createRetriever(store, embedder).addLore('World', 'The world is flat.')
