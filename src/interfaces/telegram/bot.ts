@@ -1,8 +1,9 @@
-import { Bot } from 'grammy'
+import { Bot, type Context } from 'grammy'
 import type { Chatbot } from '../../core/chatbot.js'
 import type { ThinkingPool } from '../../core/thinkingPool.js'
 import type { VectorStore } from '../../rag/vectorStore.js'
 import { createLogger, type Logger } from '../../core/logger.js'
+import { formatFacts, listFactScopes } from './factsView.js'
 import {
   TELEGRAM_THINKING_PLACEHOLDER,
   TELEGRAM_MESSAGE_MAX_LENGTH,
@@ -35,6 +36,7 @@ export function createTelegramBot(
   groupLore: Map<number, string[]> = new Map(),
   thinkingMessages: string[] = DEFAULT_THINKING_MESSAGES,
   thinkingPool?: ThinkingPool,
+  adminIds: Set<number> = new Set(),
 ) {
   const bot = new Bot(token)
   const activeSessions = new Map<number, string>()
@@ -187,6 +189,60 @@ export function createTelegramBot(
     const sessionId = name === 'default' ? String(chatId) : `${chatId}:${name}`
     activeSessions.set(chatId, sessionId)
     await ctx.reply(`Switched to conversation: "${name}"`)
+  })
+
+  // Admin-only fact browser. Private chat only, and silent for everyone else (and when no
+  // admins are configured), so the command's existence isn't revealed in groups.
+  const isAdminPrivate = (ctx: Context) =>
+    ctx.chat?.type === 'private' && ctx.from !== undefined && adminIds.has(ctx.from.id)
+
+  // The group's display name, when the bot can still see the chat; callers fall back to the id.
+  const chatTitle = (ctx: Context, scope: string) =>
+    ctx.api
+      .getChat(Number(scope))
+      .then((chat) => ('title' in chat ? chat.title : undefined))
+      .catch(() => undefined)
+
+  const sendFacts = async (ctx: Context, scope: string) => {
+    const lore = await store.listByType('lore')
+    const title = await chatTitle(ctx, scope)
+    for (const chunk of splitMessage(
+      formatFacts(lore, scope, title),
+      TELEGRAM_MESSAGE_MAX_LENGTH,
+    )) {
+      await ctx.reply(chunk)
+    }
+  }
+
+  bot.command('facts', async (ctx) => {
+    if (!isAdminPrivate(ctx)) return
+    const arg = ctx.match?.trim()
+    if (arg) {
+      if (!/^-?\d+$/.test(arg)) {
+        await ctx.reply('Usage: /facts (pick from the list) or /facts <group id>')
+        return
+      }
+      await sendFacts(ctx, arg)
+      return
+    }
+    const scopes = listFactScopes(await store.listByType('lore'))
+    if (scopes.length === 0) {
+      await ctx.reply('No facts recorded in any group yet.')
+      return
+    }
+    const rows = await Promise.all(
+      scopes.map(async ({ scope, count }) => {
+        const title = await chatTitle(ctx, scope)
+        return [{ text: `${title ?? scope} (${count})`, callback_data: `facts:${scope}` }]
+      }),
+    )
+    await ctx.reply('Which group?', { reply_markup: { inline_keyboard: rows } })
+  })
+
+  bot.callbackQuery(/^facts:(-?\d+)$/, async (ctx) => {
+    await ctx.answerCallbackQuery().catch(() => {})
+    if (!isAdminPrivate(ctx)) return
+    await sendFacts(ctx, ctx.match[1])
   })
 
   bot.catch((err) => logger.error('telegram: unhandled bot error', err))

@@ -107,6 +107,12 @@ async function main() {
     const allowedIds = process.env.TELEGRAM_ALLOWED_IDS
       ? new Set(process.env.TELEGRAM_ALLOWED_IDS.split(',').map((id) => Number(id.trim())))
       : new Set<number>()
+    const adminIds = new Set(
+      (process.env.TELEGRAM_ADMIN_IDS ?? '')
+        .split(',')
+        .map((id) => Number(id.trim()))
+        .filter((id) => Number.isInteger(id) && id !== 0),
+    )
     const userNotes = parseUserNotes(process.env.TELEGRAM_USER_NOTES, logger)
     const groupLore = parseGroupLore(process.env.TELEGRAM_GROUP_LORE, logger)
     const thinking = parseThinkingMessages(process.env.TELEGRAM_THINKING_MESSAGES, logger)
@@ -123,6 +129,7 @@ async function main() {
       groupLore,
       thinking,
       thinkingPool,
+      adminIds,
     )
     console.log('Starting Telegram bot...')
     bot.start()

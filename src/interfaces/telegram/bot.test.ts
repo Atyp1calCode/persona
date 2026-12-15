@@ -12,6 +12,7 @@ import {
 const mockBotInstance = vi.hoisted(() => ({
   on: vi.fn(),
   command: vi.fn(),
+  callbackQuery: vi.fn(),
   catch: vi.fn(),
   start: vi.fn(),
 }))
@@ -464,6 +465,106 @@ describe('createTelegramBot', () => {
       const msgCtx = makeCtx(5, 1, 'hello')
       await msgHandler(msgCtx)
       expect(chatbot.chat).toHaveBeenCalledWith('hello', '5', {})
+    })
+  })
+
+  describe('/facts command (admin only)', () => {
+    const lore = (sessionId: string, text: string, userId = '7'): MemoryRecord => ({
+      id: text,
+      text,
+      vector: [],
+      type: 'lore',
+      sessionId,
+      metadata: JSON.stringify({ userId, userName: 'Alex', username: 'alexj' }),
+    })
+    const store = () =>
+      makeStore({
+        listByType: vi
+          .fn()
+          .mockResolvedValue([lore('-100', 'likes tea'), lore('-200', 'is a nurse')]),
+      })
+
+    function setup(adminIds: Set<number>) {
+      vi.clearAllMocks()
+      createTelegramBot(
+        'token',
+        makeChatbot(),
+        store(),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        adminIds,
+      )
+      const command = mockBotInstance.command.mock.calls.find((a) => a[0] === 'facts')![1]
+      const callback = mockBotInstance.callbackQuery.mock.calls[0][1]
+      return { command, callback }
+    }
+    const privateCtx = (userId: number, match = '') => ({
+      ...makeCommandCtx(userId, match),
+      chat: { id: userId, type: 'private' },
+      from: { id: userId },
+      api: { getChat: vi.fn().mockResolvedValue({ title: 'Cool Group' }) },
+    })
+
+    it('offers the groups with fact counts as buttons', async () => {
+      const { command } = setup(new Set([1]))
+      const ctx = privateCtx(1)
+      await command(ctx)
+      expect(ctx.reply).toHaveBeenCalledWith('Which group?', {
+        reply_markup: {
+          inline_keyboard: [
+            [{ text: 'Cool Group (1)', callback_data: 'facts:-100' }],
+            [{ text: 'Cool Group (1)', callback_data: 'facts:-200' }],
+          ],
+        },
+      })
+    })
+
+    it('shows the facts of the group picked from the buttons', async () => {
+      const { callback } = setup(new Set([1]))
+      const ctx = {
+        ...privateCtx(1),
+        match: ['facts:-100', '-100'],
+        answerCallbackQuery: vi.fn().mockResolvedValue(undefined),
+      }
+      await callback(ctx)
+      expect(ctx.reply).toHaveBeenCalledWith(
+        expect.stringContaining('Alex (@alexj) [7]\n• likes tea'),
+      )
+      expect(ctx.reply).toHaveBeenCalledWith(expect.not.stringContaining('is a nurse'))
+    })
+
+    it('accepts a group id as an argument and rejects junk', async () => {
+      const { command } = setup(new Set([1]))
+      const ok = privateCtx(1, '-200')
+      await command(ok)
+      expect(ok.reply).toHaveBeenCalledWith(expect.stringContaining('• is a nurse'))
+      const bad = privateCtx(1, 'drop table')
+      await command(bad)
+      expect(bad.reply).toHaveBeenCalledWith(expect.stringContaining('Usage'))
+    })
+
+    it('ignores non-admins, groups, and everyone when no admins are configured', async () => {
+      const { command, callback } = setup(new Set([1]))
+      const stranger = privateCtx(2)
+      await command(stranger)
+      const inGroup = { ...privateCtx(1), chat: { id: -100, type: 'supergroup' } }
+      await command(inGroup)
+      const strangerTap = {
+        ...privateCtx(2),
+        match: ['facts:-100', '-100'],
+        answerCallbackQuery: vi.fn().mockResolvedValue(undefined),
+      }
+      await callback(strangerTap)
+      const none = setup(new Set())
+      const nobody = privateCtx(1)
+      await none.command(nobody)
+      for (const ctx of [stranger, inGroup, strangerTap, nobody]) {
+        expect(ctx.reply).not.toHaveBeenCalled()
+      }
     })
   })
 

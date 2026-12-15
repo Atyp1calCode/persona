@@ -83,6 +83,7 @@ cp .env.example .env
 | `HOST`                   | `127.0.0.1`                                                         | Web server bind address. Loopback by default; set `0.0.0.0` to expose (the web API is unauthenticated — only do this behind your own auth/reverse proxy) |
 | `TELEGRAM_BOT_TOKEN`     | —                                                                   | Required when running in Telegram mode                                                                                                                   |
 | `TELEGRAM_ALLOWED_IDS`   | —                                                                   | Comma-separated user/group IDs to allowlist (empty = allow all)                                                                                          |
+| `TELEGRAM_ADMIN_IDS`     | —                                                                   | Comma-separated Telegram user IDs allowed to use `/facts` (in a private chat) to browse the facts learned in each group. Empty = command disabled        |
 | `TELEGRAM_LOG_CHAT_ID`   | —                                                                   | Chat/group ID to receive runtime error logs (uses `TELEGRAM_BOT_TOKEN`)                                                                                  |
 | `DISABLE_SAFETY`         | `false`                                                             | Set to `true` to disable Gemini safety filters (OpenRouter + Gemini models only)                                                                         |
 
@@ -113,6 +114,7 @@ PORT=3000
 # Telegram (only needed for telegram mode)
 # TELEGRAM_BOT_TOKEN=your-token-here
 # TELEGRAM_ALLOWED_IDS=123456789,987654321
+# TELEGRAM_ADMIN_IDS=123456789
 # Optional: chat/group ID to receive runtime error logs (negative ID for groups)
 # TELEGRAM_LOG_CHAT_ID=-1001234567890
 ```
