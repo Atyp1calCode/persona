@@ -30,7 +30,7 @@ export const PIAPI_BASE_URL = 'https://api.piapi.ai/api/v1'
 export const PIAPI_MODEL = 'Qubico/joycaption'
 export const PIAPI_TASK_TYPE = 'joycaption-beta-one'
 export const PIAPI_PROMPT_STYLE = 'Descriptive'
-export const PIAPI_CAPTION_LENGTH = 'medium'
+export const PIAPI_CAPTION_LENGTH = 'short'
 export const PIAPI_POLL_INTERVAL_MS = 2_000
 export const PIAPI_TIMEOUT_MS = 90_000
 
@@ -112,6 +112,19 @@ export const CONTEXT_USAGE_NOTE =
   'Facts tagged [about NAME] belong to that person only — never attribute them to anyone else. ' +
   'When asked about a person, answer only from the facts tagged with them; if none of the ' +
   'facts cover the question, say you do not know — never guess or invent details about people.'
+
+// Added to the system prompt when the current message quotes a photo or video that has been
+// described to the model. It makes the persona react to the picture instead of treating it as
+// a neutral quote; the tone itself still comes from the persona's own lore. The age rule is
+// deliberately here and not in per-group lore, so it applies to every persona.
+export const MEDIA_REACTION_NOTE =
+  'The message quotes a photo or video that someone showed you; its description is in the ' +
+  'quote. React to it the way you would if the picture were in front of you: pick out specific ' +
+  'things you actually see, say what you think of them in your own voice, and direct your ' +
+  'reaction at the person who asked or shared it. Be specific and committal, not vague or ' +
+  'coy. Never call it a "description" or mention that you were told what it shows. ' +
+  'If the picture shows, or seems to show, anyone under 18, do not engage with it sexually in ' +
+  'any way; deflect in character and change the subject.'
 
 // Telegram
 export const TELEGRAM_API_BASE_URL = 'https://api.telegram.org'

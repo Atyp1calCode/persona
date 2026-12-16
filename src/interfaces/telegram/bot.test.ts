@@ -7,6 +7,7 @@ import {
   TELEGRAM_EMPTY_RESPONSE,
   DEFAULT_THINKING_MESSAGES,
   THINKING_PREFIX,
+  MEDIA_REACTION_NOTE,
 } from '../../constants.js'
 
 const mockBotInstance = vi.hoisted(() => ({
@@ -292,7 +293,10 @@ describe('createTelegramBot', () => {
         expect(chatbot.chat).toHaveBeenCalledWith(
           '[Quoting Sam (@samw): a photo. What it shows: "A cat on a sofa."]\nAlex: what is this?',
           '-100',
-          expect.objectContaining({ mentionedUserIds: ['8'] }),
+          expect.objectContaining({
+            mentionedUserIds: ['8'],
+            extraInstructions: [MEDIA_REACTION_NOTE],
+          }),
         )
       })
 
@@ -313,6 +317,8 @@ describe('createTelegramBot', () => {
         expect(vi.mocked(chatbot.chat).mock.calls[0][0]).toBe(
           '[Quoting Sam (@samw): a photo that you could not view]\nAlex: what is this?',
         )
+        // Nothing was described, so there is nothing to react to.
+        expect(vi.mocked(chatbot.chat).mock.calls[0][2]).not.toHaveProperty('extraInstructions')
       })
 
       it('ignores media when no describer is configured', async () => {

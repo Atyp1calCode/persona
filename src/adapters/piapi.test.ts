@@ -37,7 +37,7 @@ describe('createPiapiCaptioner', () => {
       input: {
         image: IMAGE.toString('base64'),
         prompt_style: 'Descriptive',
-        caption_length: 'medium',
+        caption_length: 'short',
       },
       config: {},
     })

@@ -11,6 +11,7 @@ import {
   TELEGRAM_EMPTY_RESPONSE,
   DEFAULT_THINKING_MESSAGES,
   THINKING_PREFIX,
+  MEDIA_REACTION_NOTE,
 } from '../../constants.js'
 
 /** Splits text into chunks no longer than `max`, preferring to break on newline boundaries. */
@@ -141,6 +142,7 @@ export function createTelegramBot(
         ? `[Quoting ${who}: ${quotedMedia.kind}${quotedMedia.isVideo ? ' (described from one frame)' : ''}. What it shows: "${caption}"]`
         : `[Quoting ${who}: ${quotedMedia.kind} that you could not view]`
       userMessage = `${note}\n${userMessage}`
+      if (caption) chatOptions = { ...chatOptions, extraInstructions: [MEDIA_REACTION_NOTE] }
     }
     let response = ''
 

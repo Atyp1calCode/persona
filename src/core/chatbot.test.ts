@@ -44,6 +44,16 @@ describe('createChatbot', () => {
     expect(chunks).toEqual(['Hello', ' world'])
   })
 
+  it('appends per-turn extra instructions to the system prompt', async () => {
+    for await (const _ of createChatbot(llm, retriever, 'Base prompt.').chat('hi', 's1', {
+      extraInstructions: ['React to the photo.', 'Stay in character.'],
+    })) {
+    }
+    const systemContent = vi.mocked(llm.chat).mock.calls[0][0][0].content
+    expect(systemContent).toContain('Base prompt.')
+    expect(systemContent).toMatch(/React to the photo\.\n\nStay in character\./)
+  })
+
   it('retrieves context before calling the LLM', async () => {
     for await (const _ of createChatbot(llm, retriever).chat('hi', 'session-1')) {
     }

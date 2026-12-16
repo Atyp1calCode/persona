@@ -20,6 +20,8 @@ export interface ChatOptions {
   mentionedUserIds?: string[]
   /** Operator-maintained notes about the current speaker, injected as background context. */
   userNotes?: string[]
+  /** Extra system-prompt paragraphs for this turn only (e.g. how to react to a shown photo). */
+  extraInstructions?: string[]
   /** Personality traits for the character the bot plays in this chat, layered onto the system prompt. */
   personaLore?: string[]
 }
@@ -69,7 +71,14 @@ export function createChatbot(
 
   return {
     async *chat(userMessage, sessionId, options = {}) {
-      const { loreScope = '', speaker, mentionedUserIds = [], userNotes, personaLore } = options
+      const {
+        loreScope = '',
+        speaker,
+        mentionedUserIds = [],
+        userNotes,
+        personaLore,
+        extraInstructions = [],
+      } = options
       const subjectIds = speaker ? [speaker.id, ...mentionedUserIds] : mentionedUserIds
       const { lore, recall, recent } = await retriever.retrieve(
         userMessage,
@@ -98,7 +107,12 @@ export function createChatbot(
         personaLore && personaLore.length > 0
           ? `${systemPrompt}\n\nIn this chat you play the following character:\n${personaLore.join('\n')}`
           : systemPrompt
-      const basePrompt = `${characterPrompt}\n\n${DIALOGUE_STYLE_NOTE}\n\n${CONFIDENTIALITY_NOTE}`
+      const basePrompt = [
+        characterPrompt,
+        DIALOGUE_STYLE_NOTE,
+        CONFIDENTIALITY_NOTE,
+        ...extraInstructions,
+      ].join('\n\n')
       const systemContent =
         contextParts.length > 0
           ? `${basePrompt}\n\n${CONTEXT_USAGE_NOTE}\n\n${contextParts.join('\n\n')}`
