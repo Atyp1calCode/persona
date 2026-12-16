@@ -66,6 +66,10 @@ export function findQuotedMedia(message: MessageWithMedia): QuotedMedia | undefi
   return undefined
 }
 
+function formatSeconds(ms: number): string {
+  return `${(ms / 1000).toFixed(1)}s`
+}
+
 export interface TelegramFileApi {
   getFile(fileId: string): Promise<{ file_path?: string }>
 }
@@ -119,15 +123,26 @@ export function createMediaDescriber(
   return async (api, media) => {
     const cached = cache.get(media.uniqueId)
     if (cached) return cached
+    let startedAt: number | undefined
     try {
       const image = await imageFor(api, media)
       if (!image) return undefined
-      const caption = (await captioner.caption(image)).replace(/\s+/g, ' ').trim()
+      startedAt = Date.now()
+      const raw = await captioner.caption(image)
+      // Timing only: the caption itself describes the image, so it stays out of the log group.
+      logger.info(
+        `media: PiAPI captioned ${media.kind} in ${formatSeconds(Date.now() - startedAt)}`,
+      )
+      const caption = raw.replace(/\s+/g, ' ').trim()
       cache.set(media.uniqueId, caption)
       if (cache.size > MEDIA_CAPTION_CACHE_SIZE) cache.delete(cache.keys().next().value!)
       return caption
     } catch (err) {
-      logger.error(`media: could not describe ${media.kind}`, err)
+      const after =
+        startedAt === undefined
+          ? ''
+          : ` (PiAPI gave up after ${formatSeconds(Date.now() - startedAt)})`
+      logger.error(`media: could not describe ${media.kind}${after}`, err)
       return undefined
     }
   }

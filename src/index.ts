@@ -27,6 +27,8 @@ import {
   DEFAULT_PORT,
   DEFAULT_HOST,
   DEFAULT_FACT_EXTRACTOR_MODEL,
+  DEFAULT_OPENROUTER_MODEL,
+  DEFAULT_OLLAMA_MODEL,
 } from './constants.js'
 
 function optionalNumber(value: string | undefined): number | undefined {
@@ -100,7 +102,11 @@ async function main() {
     // Bind to loopback by default — the web API has no auth, so it must not be exposed to the
     // network unless the operator opts in (HOST=0.0.0.0) behind their own auth/reverse proxy.
     const host = process.env.HOST ?? DEFAULT_HOST
-    app.listen(port, host, () => console.log(`Server running at http://${host}:${port}`))
+    app.listen(port, host, () => {
+      console.log(`Server running at http://${host}:${port}`)
+      // In "all" mode the Telegram start-up message covers it, so only web-only logs here.
+      if (!startTelegram) logger.info(`persona started in "${mode}" mode on http://${host}:${port}`)
+    })
   }
 
   if (startTelegram) {
@@ -139,7 +145,17 @@ async function main() {
       describeMedia,
     )
     console.log('Starting Telegram bot...')
-    bot.start()
+    // onStart fires once Telegram has accepted the connection, so the log means "really up".
+    bot.start({
+      onStart: (me) =>
+        logger.info(
+          `persona started in "${mode}" mode as @${me.username} — chat model: ${
+            process.env.OPENROUTER_API_KEY
+              ? (process.env.OPENROUTER_MODEL ?? DEFAULT_OPENROUTER_MODEL)
+              : (process.env.OLLAMA_MODEL ?? DEFAULT_OLLAMA_MODEL)
+          }, image captions: ${describeMedia ? 'on' : 'off'}`,
+        ),
+    })
   }
 }
 

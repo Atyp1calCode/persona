@@ -4,7 +4,7 @@ import type { LLMAdapter } from '../adapters/types.js'
 import type { Logger } from './logger.js'
 import { THINKING_POOL_BATCH_SIZE } from '../constants.js'
 
-const logger: Logger = { error: vi.fn() }
+const logger: Logger = { error: vi.fn(), info: vi.fn() }
 
 function makeLLM(response: string): LLMAdapter {
   return {
@@ -74,7 +74,7 @@ describe('createThinkingPool', () => {
         throw new Error('boom')
       }),
     }
-    const log: Logger = { error: vi.fn() }
+    const log: Logger = { error: vi.fn(), info: vi.fn() }
     const pool = createThinkingPool(llm, ['fallback…'], log)
     pool.take(-1)
     await flush()

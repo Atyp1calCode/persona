@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { createLogger } from './logger.js'
 
 function makeDeps(overrides: Partial<Parameters<typeof createLogger>[0]> = {}) {
-  const con = { error: vi.fn() }
+  const con = { error: vi.fn(), log: vi.fn() }
   const fetchFn = vi.fn().mockResolvedValue({ ok: true, status: 200 } as Response)
   return {
     con,
@@ -12,6 +12,23 @@ function makeDeps(overrides: Partial<Parameters<typeof createLogger>[0]> = {}) {
 }
 
 describe('createLogger', () => {
+  describe('info()', () => {
+    it('prints to the console and sends the message to the log chat', () => {
+      const { con, fetchFn, deps } = makeDeps()
+      createLogger(deps).info('persona started')
+      expect(con.log).toHaveBeenCalledWith('persona started')
+      const body = JSON.parse((fetchFn.mock.calls[0][1] as RequestInit).body as string)
+      expect(body).toEqual({ chat_id: '-100123', text: 'ℹ️ persona started' })
+    })
+
+    it('stays console-only when no log chat is configured', () => {
+      const { con, fetchFn, deps } = makeDeps({ chatId: undefined })
+      createLogger(deps).info('persona started')
+      expect(con.log).toHaveBeenCalledWith('persona started')
+      expect(fetchFn).not.toHaveBeenCalled()
+    })
+  })
+
   describe('error()', () => {
     it('logs the context and error to the console', () => {
       const { con, deps } = makeDeps()

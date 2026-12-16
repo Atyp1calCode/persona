@@ -56,7 +56,7 @@ describe('createMediaDescriber', () => {
         }) as unknown as Response,
     )
     const captioner = { caption: vi.fn().mockResolvedValue('A  cat\non a sofa.') }
-    const logger = { error: vi.fn() }
+    const logger = { error: vi.fn(), info: vi.fn() }
     const extractFrame = vi.fn(overrides.frame ?? (async () => Buffer.from('frame')))
     const describe = createMediaDescriber('TOKEN', captioner, logger, { fetchFn, extractFrame })
     return { api, fetchFn, captioner, logger, extractFrame, describe }
@@ -92,6 +92,25 @@ describe('createMediaDescriber', () => {
     expect(api.getFile).toHaveBeenCalledWith('t2')
   })
 
+  it('logs how long PiAPI took, without the caption', async () => {
+    const { api, describe, logger } = setup()
+    await describe(api, photo)
+    expect(logger.info).toHaveBeenCalledWith(
+      expect.stringMatching(/^media: PiAPI captioned a photo in \d+\.\ds$/),
+    )
+    expect(logger.info.mock.calls[0][0]).not.toContain('cat')
+  })
+
+  it('reports how long PiAPI ran when it fails', async () => {
+    const { api, describe, captioner, logger } = setup()
+    captioner.caption.mockRejectedValue(new Error('PiAPI down'))
+    await describe(api, photo)
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringMatching(/PiAPI gave up after \d+\.\ds/),
+      expect.any(Error),
+    )
+  })
+
   it('caches by unique file id so repeats cost one run', async () => {
     const { api, describe, captioner } = setup()
     await describe(api, photo)
@@ -104,7 +123,7 @@ describe('createMediaDescriber', () => {
     captioner.caption.mockRejectedValue(new Error('PiAPI down'))
     expect(await describe(api, photo)).toBeUndefined()
     expect(logger.error).toHaveBeenCalledWith(
-      'media: could not describe a photo',
+      expect.stringContaining('media: could not describe a photo'),
       expect.any(Error),
     )
   })

@@ -3,6 +3,8 @@ import { TELEGRAM_API_BASE_URL, TELEGRAM_LOG_MAX_LENGTH } from '../constants.js'
 export interface Logger {
   /** Logs an error to the console and, when configured, to the Telegram log group. */
   error(context: string, err: unknown): void
+  /** Logs a notable event (startup, timings) to the console and, when configured, the log group. */
+  info(message: string): void
 }
 
 export interface LoggerDeps {
@@ -12,7 +14,7 @@ export interface LoggerDeps {
   chatId?: string
   /** Injectable fetch and console, primarily for testing. */
   fetchFn?: typeof fetch
-  console?: Pick<Console, 'error'>
+  console?: Pick<Console, 'error' | 'log'>
 }
 
 function formatError(context: string, err: unknown): string {
@@ -47,6 +49,10 @@ export function createLogger({
       const message = formatError(context, err)
       con.error(message)
       sendToTelegram(`⚠️ ${message}`)
+    },
+    info(message) {
+      con.log(message)
+      sendToTelegram(`ℹ️ ${message}`)
     },
   }
 }

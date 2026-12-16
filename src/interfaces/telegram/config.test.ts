@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { parseUserNotes, parseGroupLore, parseThinkingMessages } from './config.js'
 import type { Logger } from '../../core/logger.js'
 
-const logger: Logger = { error: vi.fn() }
+const logger: Logger = { error: vi.fn(), info: vi.fn() }
 
 describe('parseUserNotes', () => {
   it('returns an empty map when unset', () => {
@@ -30,13 +30,13 @@ describe('parseUserNotes', () => {
   })
 
   it('logs and returns an empty map on malformed JSON', () => {
-    const log: Logger = { error: vi.fn() }
+    const log: Logger = { error: vi.fn(), info: vi.fn() }
     expect(parseUserNotes('not json', log).size).toBe(0)
     expect(log.error).toHaveBeenCalled()
   })
 
   it('logs and returns an empty map when the JSON is not an array', () => {
-    const log: Logger = { error: vi.fn() }
+    const log: Logger = { error: vi.fn(), info: vi.fn() }
     expect(parseUserNotes('{"userId":1}', log).size).toBe(0)
     expect(log.error).toHaveBeenCalled()
   })
@@ -57,7 +57,7 @@ describe('parseGroupLore', () => {
   })
 
   it('logs and returns an empty map on malformed JSON', () => {
-    const log: Logger = { error: vi.fn() }
+    const log: Logger = { error: vi.fn(), info: vi.fn() }
     expect(parseGroupLore('nope', log).size).toBe(0)
     expect(log.error).toHaveBeenCalled()
   })
@@ -74,7 +74,7 @@ describe('parseThinkingMessages', () => {
   })
 
   it('logs and returns undefined on malformed JSON or an empty array', () => {
-    const log: Logger = { error: vi.fn() }
+    const log: Logger = { error: vi.fn(), info: vi.fn() }
     expect(parseThinkingMessages('nope', log)).toBeUndefined()
     expect(parseThinkingMessages('[]', log)).toBeUndefined()
     expect(log.error).toHaveBeenCalledTimes(2)
