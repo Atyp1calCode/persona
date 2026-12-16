@@ -15,6 +15,8 @@ export interface PiapiDeps {
   sleep?: (ms: number) => Promise<void>
   pollIntervalMs?: number
   timeoutMs?: number
+  /** One of PIAPI_PROMPT_STYLES; defaults to prose descriptions. */
+  promptStyle?: string
 }
 
 interface TaskResponse {
@@ -28,6 +30,22 @@ interface TaskResponse {
   }
 }
 
+// Booru tag lists carry bookkeeping tags: "artist:" and "meta:" often hold a watermark's text,
+// which can be a real creator's name or handle. Those must not reach the chat or the logs.
+const BOOKKEEPING_TAG = /^(artist|meta|copyright|character|species|source):/i
+
+/** Turns "from_behind, artist:x, hood_up" into "from behind, hood up", dropping bookkeeping tags. */
+export function cleanTags(tags: string): string {
+  const cleaned = tags
+    .split(',')
+    .map((tag) => tag.trim())
+    .filter((tag) => tag && !BOOKKEEPING_TAG.test(tag))
+    .map((tag) => tag.replace(/_/g, ' '))
+    .join(', ')
+  if (!cleaned) throw new Error('PiAPI returned only bookkeeping tags, no description')
+  return cleaned
+}
+
 /** Captions images with JoyCaption through PiAPI (an uncensored captioner, ~$0.01 per run). */
 export function createPiapiCaptioner(
   apiKey: string,
@@ -36,6 +54,7 @@ export function createPiapiCaptioner(
     sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     pollIntervalMs = PIAPI_POLL_INTERVAL_MS,
     timeoutMs = PIAPI_TIMEOUT_MS,
+    promptStyle = PIAPI_PROMPT_STYLE,
   }: PiapiDeps = {},
 ): ImageCaptioner {
   async function request(
@@ -60,7 +79,7 @@ export function createPiapiCaptioner(
           task_type: PIAPI_TASK_TYPE,
           input: {
             image: image.toString('base64'),
-            prompt_style: PIAPI_PROMPT_STYLE,
+            prompt_style: promptStyle,
             caption_length: PIAPI_CAPTION_LENGTH,
           },
           config: {},
@@ -81,7 +100,7 @@ export function createPiapiCaptioner(
         if (status === 'completed') {
           const text = task.output?.text?.trim()
           if (!text) throw new Error(`PiAPI task ${taskId} completed with no caption`)
-          return text
+          return /tag list/i.test(promptStyle) ? cleanTags(text) : text
         }
         if (status === 'failed' || (task.error?.code && task.error.code !== 0)) {
           const reason = task.error?.message || task.error?.raw_message || status

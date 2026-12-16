@@ -1,7 +1,9 @@
 import type { ImageCaptioner } from '../../adapters/types.js'
 import type { Logger } from '../../core/logger.js'
 import {
+  MEDIA_AGE_TERMS,
   MEDIA_CAPTION_CACHE_SIZE,
+  MEDIA_WITHHELD_CAPTION,
   TELEGRAM_API_BASE_URL,
   TELEGRAM_FILE_DOWNLOAD_MAX_BYTES,
 } from '../../constants.js'
@@ -133,7 +135,10 @@ export function createMediaDescriber(
       logger.info(
         `media: PiAPI captioned ${media.kind} in ${formatSeconds(Date.now() - startedAt)}`,
       )
-      const caption = raw.replace(/\s+/g, ' ').trim()
+      const withheld = MEDIA_AGE_TERMS.test(raw.replace(/_/g, ' '))
+      // The flagged text itself is never logged or passed on; only the fixed notice is.
+      if (withheld) logger.info(`media: caption of ${media.kind} withheld (possible minor)`)
+      const caption = withheld ? MEDIA_WITHHELD_CAPTION : raw.replace(/\s+/g, ' ').trim()
       cache.set(media.uniqueId, caption)
       if (cache.size > MEDIA_CAPTION_CACHE_SIZE) cache.delete(cache.keys().next().value!)
       return caption

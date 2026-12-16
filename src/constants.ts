@@ -30,9 +30,35 @@ export const PIAPI_BASE_URL = 'https://api.piapi.ai/api/v1'
 export const PIAPI_MODEL = 'Qubico/joycaption'
 export const PIAPI_TASK_TYPE = 'joycaption-beta-one'
 export const PIAPI_PROMPT_STYLE = 'Descriptive'
+// Styles JoyCaption accepts. Tag-list styles read the picture as labels instead of writing
+// prose, which hallucinates far less (a prose caption invented a face for a back view).
+export const PIAPI_PROMPT_STYLES = [
+  'Descriptive',
+  'Descriptive (Casual)',
+  'Straightforward',
+  'Stable Diffusion Prompt',
+  'MidJourney',
+  'Danbooru tag list',
+  'e621 tag list',
+  'Rule34 tag list',
+  'Booru-like tag list',
+  'Art Critic',
+  'Product Listing',
+  'Social Media Post',
+]
 export const PIAPI_CAPTION_LENGTH = 'short'
 export const PIAPI_POLL_INTERVAL_MS = 2_000
 export const PIAPI_TIMEOUT_MS = 90_000
+
+// Captions that mention these are withheld from the chat model entirely: the picture may
+// involve a minor, and tag vocabularies (booru styles) include explicit age tags. This is a
+// hard check on the text, in addition to the prompt rule in MEDIA_REACTION_NOTE; it fails
+// closed, so an adult picture that trips it is also withheld.
+export const MEDIA_AGE_TERMS =
+  /\b(child|children|kid|kids|toddler|baby|infant|loli|lolicon|shota|shotacon|underage|preteen|prepubescent|teen|teens|teenager|teenage|young girl|young boy|little girl|little boy)\b/i
+export const MEDIA_WITHHELD_CAPTION =
+  'Not described: it may involve someone under 18. Do not engage with it in any way; ' +
+  'deflect in character and change the subject.'
 
 // Media captioning (replying to a photo/video makes the bot "look" at it)
 // Captions are cached per Telegram file so asking about the same image twice costs one run.

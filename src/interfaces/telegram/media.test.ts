@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { createMediaDescriber, findQuotedMedia, type QuotedMedia } from './media.js'
+import { MEDIA_WITHHELD_CAPTION } from '../../constants.js'
 
 const ref = (id: string, size?: number) => ({
   file_id: id,
@@ -109,6 +110,26 @@ describe('createMediaDescriber', () => {
       expect.stringMatching(/PiAPI gave up after \d+\.\ds/),
       expect.any(Error),
     )
+  })
+
+  it.each([
+    'a young girl in a school uniform',
+    'loli, solo, standing',
+    'child, 1girl',
+    'a teenage girl',
+  ])('withholds the caption instead of passing on "%s"', async (raw) => {
+    const { api, describe, captioner, logger } = setup()
+    captioner.caption.mockResolvedValue(raw)
+    const result = await describe(api, photo)
+    expect(result).toBe(MEDIA_WITHHELD_CAPTION)
+    expect(logger.info).toHaveBeenCalledWith('media: caption of a photo withheld (possible minor)')
+    expect(JSON.stringify(logger.info.mock.calls)).not.toContain(raw)
+  })
+
+  it('does not withhold ordinary adult descriptions', async () => {
+    const { api, describe, captioner } = setup()
+    captioner.caption.mockResolvedValue('woman, from behind, hood up, standing, solo')
+    expect(await describe(api, photo)).toBe('woman, from behind, hood up, standing, solo')
   })
 
   it('caches by unique file id so repeats cost one run', async () => {

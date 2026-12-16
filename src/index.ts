@@ -29,6 +29,7 @@ import {
   DEFAULT_FACT_EXTRACTOR_MODEL,
   DEFAULT_OPENROUTER_MODEL,
   DEFAULT_OLLAMA_MODEL,
+  PIAPI_PROMPT_STYLES,
 } from './constants.js'
 
 function optionalNumber(value: string | undefined): number | undefined {
@@ -128,8 +129,22 @@ async function main() {
     // allowed to say; the fallback list covers the pool's cold start.
     const thinkingPool = createThinkingPool(llm, thinking, logger)
     // Optional: lets the bot "see" photos and videos it is asked about, via PiAPI's JoyCaption.
+    const requestedStyle = process.env.PIAPI_PROMPT_STYLE?.trim()
+    const promptStyle = PIAPI_PROMPT_STYLES.find(
+      (s) => s.toLowerCase() === requestedStyle?.toLowerCase(),
+    )
+    if (requestedStyle && !promptStyle) {
+      logger.error(
+        'config: unknown PIAPI_PROMPT_STYLE, using the default',
+        `"${requestedStyle}" is not one of: ${PIAPI_PROMPT_STYLES.join(', ')}`,
+      )
+    }
     const describeMedia = process.env.PIAPI_API_KEY
-      ? createMediaDescriber(token, createPiapiCaptioner(process.env.PIAPI_API_KEY), logger)
+      ? createMediaDescriber(
+          token,
+          createPiapiCaptioner(process.env.PIAPI_API_KEY, { promptStyle }),
+          logger,
+        )
       : undefined
     const bot = createTelegramBot(
       token,

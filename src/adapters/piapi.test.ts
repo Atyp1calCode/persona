@@ -1,12 +1,12 @@
 import { describe, it, expect, vi } from 'vitest'
-import { createPiapiCaptioner } from './piapi.js'
+import { cleanTags, createPiapiCaptioner } from './piapi.js'
 
 const json = (body: unknown, status = 200) =>
   ({ ok: status < 400, status, json: async () => body }) as Response
 
 const IMAGE = Buffer.from('fake-image-bytes')
 
-function makeCaptioner(responses: Response[], timeoutMs = 10_000) {
+function makeCaptioner(responses: Response[], timeoutMs = 10_000, promptStyle?: string) {
   const fetchFn = vi.fn()
   for (const r of responses) fetchFn.mockResolvedValueOnce(r)
   const sleep = vi.fn().mockResolvedValue(undefined)
@@ -15,6 +15,7 @@ function makeCaptioner(responses: Response[], timeoutMs = 10_000) {
     sleep,
     pollIntervalMs: 1,
     timeoutMs,
+    promptStyle,
   })
   return { captioner, fetchFn, sleep }
 }
@@ -42,6 +43,21 @@ describe('createPiapiCaptioner', () => {
       config: {},
     })
     expect(fetchFn.mock.calls[1][0]).toBe('https://api.piapi.ai/api/v1/task/t1')
+  })
+
+  it('uses the configured prompt style and cleans tag lists', async () => {
+    const { captioner, fetchFn } = makeCaptioner(
+      [created, done('artist:onlyfans.com/x, meta:photograph, from_behind, hood_up, solo')],
+      10_000,
+      'Rule34 tag list',
+    )
+    expect(await captioner.caption(IMAGE)).toBe('from behind, hood up, solo')
+    expect(JSON.parse(fetchFn.mock.calls[0][1].body).input.prompt_style).toBe('Rule34 tag list')
+  })
+
+  it('leaves prose captions untouched, whatever commas they contain', async () => {
+    const { captioner } = makeCaptioner([created, done('A woman, from behind, in a hood.')])
+    expect(await captioner.caption(IMAGE)).toBe('A woman, from behind, in a hood.')
   })
 
   it('keeps polling while the task is still running', async () => {
@@ -81,5 +97,17 @@ describe('createPiapiCaptioner', () => {
       timeoutMs: 30,
     })
     await expect(captioner.caption(IMAGE)).rejects.toThrow('did not finish')
+  })
+})
+
+describe('cleanTags', () => {
+  it('drops bookkeeping tags, case-insensitively, and replaces underscores', () => {
+    expect(cleanTags('Artist:someone, meta:2021, source:x, looking_away, solo')).toBe(
+      'looking away, solo',
+    )
+  })
+
+  it('throws when nothing but bookkeeping tags is left', () => {
+    expect(() => cleanTags('artist:a, meta:b')).toThrow('bookkeeping')
   })
 })
