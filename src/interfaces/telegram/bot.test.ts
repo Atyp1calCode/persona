@@ -24,6 +24,7 @@ vi.mock('grammy', () => ({
 }))
 
 import { createTelegramBot } from './bot.js'
+import type { MediaDescriber } from './media.js'
 
 function makeChatbot(chunks = ['Hi', ' there']): Chatbot {
   return {
@@ -242,6 +243,94 @@ describe('createTelegramBot', () => {
       createTelegramBot('token', chatbot, makeStore(), undefined, undefined, userNotes, groupLore)
       return mockBotInstance.on.mock.calls[0][1] as (ctx: unknown) => Promise<void>
     }
+
+    describe('replying to photos and videos', () => {
+      const photoRef = { file_id: 'p1', file_unique_id: 'u-p1' }
+
+      function setup(describeMedia?: MediaDescriber) {
+        const chatbot = makeChatbot()
+        vi.clearAllMocks()
+        createTelegramBot(
+          'token',
+          chatbot,
+          makeStore(),
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          describeMedia,
+        )
+        const handler = mockBotInstance.on.mock.calls[0][1] as (ctx: unknown) => Promise<void>
+        const ctx = (quotedMedia: object) => {
+          const base = makeGroupCtx(-100, 7, '@persona_bot what is this?')
+          return {
+            ...base,
+            message: {
+              text: '@persona_bot what is this?',
+              reply_to_message: {
+                from: { id: 8, first_name: 'Sam', username: 'samw' },
+                ...quotedMedia,
+              },
+            },
+          }
+        }
+        return { chatbot, handler, ctx }
+      }
+
+      it('gives the model a description of the quoted photo', async () => {
+        const describeMedia = vi.fn<MediaDescriber>().mockResolvedValue('A cat on a sofa.')
+        const { chatbot, handler, ctx } = setup(describeMedia)
+        await handler(ctx({ photo: [photoRef] }))
+
+        expect(describeMedia).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ fileId: 'p1', kind: 'a photo' }),
+        )
+        expect(chatbot.chat).toHaveBeenCalledWith(
+          '[Quoting Sam (@samw): a photo. What it shows: "A cat on a sofa."]\nAlex: what is this?',
+          '-100',
+          expect.objectContaining({ mentionedUserIds: ['8'] }),
+        )
+      })
+
+      it('says a video was described from a single frame', async () => {
+        const describeMedia = vi.fn<MediaDescriber>().mockResolvedValue('Two people dancing.')
+        const { chatbot, handler, ctx } = setup(describeMedia)
+        await handler(ctx({ video: { file_id: 'v1', file_unique_id: 'u-v1' } }))
+        expect(vi.mocked(chatbot.chat).mock.calls[0][0]).toContain(
+          'a video (described from one frame). What it shows: "Two people dancing."',
+        )
+      })
+
+      it('tells the model it could not view the media when describing fails', async () => {
+        const { chatbot, handler, ctx } = setup(
+          vi.fn<MediaDescriber>().mockResolvedValue(undefined),
+        )
+        await handler(ctx({ photo: [photoRef] }))
+        expect(vi.mocked(chatbot.chat).mock.calls[0][0]).toBe(
+          '[Quoting Sam (@samw): a photo that you could not view]\nAlex: what is this?',
+        )
+      })
+
+      it('ignores media when no describer is configured', async () => {
+        const { chatbot, handler, ctx } = setup(undefined)
+        await handler(ctx({ photo: [photoRef] }))
+        expect(vi.mocked(chatbot.chat).mock.calls[0][0]).toBe('Alex: what is this?')
+      })
+
+      it('does not describe media for messages that are not addressed to the bot', async () => {
+        const describeMedia = vi.fn<MediaDescriber>()
+        const { chatbot, handler, ctx } = setup(describeMedia)
+        const c = ctx({ photo: [photoRef] })
+        c.message.text = 'lol nice'
+        await handler(c)
+        expect(describeMedia).not.toHaveBeenCalled()
+        expect(chatbot.chat).not.toHaveBeenCalled()
+      })
+    })
 
     it('observes un-addressed messages with attribution instead of replying', async () => {
       const chatbot = makeChatbot()

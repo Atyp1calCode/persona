@@ -15,6 +15,8 @@ import {
 } from './interfaces/telegram/config.js'
 import { createWebServer } from './interfaces/web/server.js'
 import { createTelegramBot } from './interfaces/telegram/bot.js'
+import { createMediaDescriber } from './interfaces/telegram/media.js'
+import { createPiapiCaptioner } from './adapters/piapi.js'
 import {
   DEFAULT_EMBED_MODEL,
   DEFAULT_OPENAI_EMBED_MODEL,
@@ -119,6 +121,10 @@ async function main() {
     // Thinking lines are written by the main chat LLM so they match what the persona is
     // allowed to say; the fallback list covers the pool's cold start.
     const thinkingPool = createThinkingPool(llm, thinking, logger)
+    // Optional: lets the bot "see" photos and videos it is asked about, via PiAPI's JoyCaption.
+    const describeMedia = process.env.PIAPI_API_KEY
+      ? createMediaDescriber(token, createPiapiCaptioner(process.env.PIAPI_API_KEY), logger)
+      : undefined
     const bot = createTelegramBot(
       token,
       chatbot,
@@ -130,6 +136,7 @@ async function main() {
       thinking,
       thinkingPool,
       adminIds,
+      describeMedia,
     )
     console.log('Starting Telegram bot...')
     bot.start()

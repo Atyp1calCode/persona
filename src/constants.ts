@@ -25,6 +25,24 @@ export const DEFAULT_SEARCH_LIMIT = 5
 export const LANCEDB_SCAN_LIMIT = 1_000_000
 export const DEFAULT_LANCEDB_PATH = './data/lancedb'
 
+// PiAPI (JoyCaption image captioning). Tasks are asynchronous: create, then poll until done.
+export const PIAPI_BASE_URL = 'https://api.piapi.ai/api/v1'
+export const PIAPI_MODEL = 'Qubico/joycaption'
+export const PIAPI_TASK_TYPE = 'joycaption-beta-one'
+export const PIAPI_PROMPT_STYLE = 'Descriptive'
+export const PIAPI_CAPTION_LENGTH = 'medium'
+export const PIAPI_POLL_INTERVAL_MS = 2_000
+export const PIAPI_TIMEOUT_MS = 90_000
+
+// Media captioning (replying to a photo/video makes the bot "look" at it)
+// Captions are cached per Telegram file so asking about the same image twice costs one run.
+export const MEDIA_CAPTION_CACHE_SIZE = 200
+// Telegram's Bot API refuses downloads above this size; bigger videos fall back to the thumbnail.
+export const TELEGRAM_FILE_DOWNLOAD_MAX_BYTES = 20 * 1024 * 1024
+// A video frame is taken from the middle of the clip, but never later than this many seconds in.
+export const VIDEO_FRAME_MAX_OFFSET_SECONDS = 10
+export const VIDEO_FRAME_TIMEOUT_MS = 20_000
+
 // Retrieval
 // Number of most-recent exchanges replayed verbatim as real chat turns (keeps the model on-topic).
 export const DEFAULT_RECENT_TURNS = 6

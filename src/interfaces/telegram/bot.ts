@@ -4,6 +4,7 @@ import type { ThinkingPool } from '../../core/thinkingPool.js'
 import type { VectorStore } from '../../rag/vectorStore.js'
 import { createLogger, type Logger } from '../../core/logger.js'
 import { formatFacts, listFactScopes } from './factsView.js'
+import { findQuotedMedia, type MediaDescriber } from './media.js'
 import {
   TELEGRAM_THINKING_PLACEHOLDER,
   TELEGRAM_MESSAGE_MAX_LENGTH,
@@ -37,6 +38,7 @@ export function createTelegramBot(
   thinkingMessages: string[] = DEFAULT_THINKING_MESSAGES,
   thinkingPool?: ThinkingPool,
   adminIds: Set<number> = new Set(),
+  describeMedia?: MediaDescriber,
 ) {
   const bot = new Bot(token)
   const activeSessions = new Map<number, string>()
@@ -78,6 +80,9 @@ export function createTelegramBot(
         ? `[Quoting ${formatSpeaker(quoted?.from)}: "${quotedText}"]\n${attributed}`
         : attributed
     }
+
+    // Replying to a photo/video: the model can't see it, so it gets a description instead.
+    const quotedMedia = describeMedia && quoted ? findQuotedMedia(quoted) : undefined
 
     const isGroup = ctx.chat.type === 'group' || ctx.chat.type === 'supergroup'
     if (isGroup) {
@@ -129,6 +134,14 @@ export function createTelegramBot(
       ? `${THINKING_PREFIX}${thinkingLine}`
       : TELEGRAM_THINKING_PLACEHOLDER
     const placeholder = await ctx.reply(thinking)
+    if (quotedMedia && describeMedia) {
+      const caption = await describeMedia(ctx.api, quotedMedia)
+      const who = formatSpeaker(quoted?.from)
+      const note = caption
+        ? `[Quoting ${who}: ${quotedMedia.kind}${quotedMedia.isVideo ? ' (described from one frame)' : ''}. What it shows: "${caption}"]`
+        : `[Quoting ${who}: ${quotedMedia.kind} that you could not view]`
+      userMessage = `${note}\n${userMessage}`
+    }
     let response = ''
 
     for await (const chunk of chatbot.chat(userMessage, sessionId, chatOptions)) {

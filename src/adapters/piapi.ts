@@ -1,0 +1,94 @@
+import type { ImageCaptioner } from './types.js'
+import {
+  PIAPI_BASE_URL,
+  PIAPI_MODEL,
+  PIAPI_TASK_TYPE,
+  PIAPI_PROMPT_STYLE,
+  PIAPI_CAPTION_LENGTH,
+  PIAPI_POLL_INTERVAL_MS,
+  PIAPI_TIMEOUT_MS,
+} from '../constants.js'
+
+export interface PiapiDeps {
+  /** Injectable for testing. */
+  fetchFn?: typeof fetch
+  sleep?: (ms: number) => Promise<void>
+  pollIntervalMs?: number
+  timeoutMs?: number
+}
+
+interface TaskResponse {
+  code?: number
+  message?: string
+  data?: {
+    task_id?: string
+    status?: string
+    output?: { text?: string } | null
+    error?: { code?: number; message?: string; raw_message?: string } | null
+  }
+}
+
+/** Captions images with JoyCaption through PiAPI (an uncensored captioner, ~$0.01 per run). */
+export function createPiapiCaptioner(
+  apiKey: string,
+  {
+    fetchFn = fetch,
+    sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    pollIntervalMs = PIAPI_POLL_INTERVAL_MS,
+    timeoutMs = PIAPI_TIMEOUT_MS,
+  }: PiapiDeps = {},
+): ImageCaptioner {
+  async function request(
+    url: string,
+    init: RequestInit,
+  ): Promise<NonNullable<TaskResponse['data']>> {
+    const res = await fetchFn(url, init)
+    const body = (await res.json().catch(() => ({}))) as TaskResponse
+    if (!res.ok || (body.code !== undefined && body.code !== 200) || !body.data) {
+      throw new Error(`PiAPI request failed (HTTP ${res.status}): ${body.message ?? 'no message'}`)
+    }
+    return body.data
+  }
+
+  return {
+    async caption(image) {
+      const created = await request(`${PIAPI_BASE_URL}/task`, {
+        method: 'POST',
+        headers: { 'x-api-key': apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: PIAPI_MODEL,
+          task_type: PIAPI_TASK_TYPE,
+          input: {
+            image: image.toString('base64'),
+            prompt_style: PIAPI_PROMPT_STYLE,
+            caption_length: PIAPI_CAPTION_LENGTH,
+          },
+          config: {},
+        }),
+      })
+      const taskId = created.task_id
+      if (!taskId) throw new Error('PiAPI did not return a task id')
+
+      // The docs only show "pending" and "completed"; any other status is treated as "still
+      // running" until it completes, reports an error, or the deadline passes.
+      const deadline = Date.now() + timeoutMs
+      while (Date.now() < deadline) {
+        await sleep(pollIntervalMs)
+        const task = await request(`${PIAPI_BASE_URL}/task/${taskId}`, {
+          headers: { 'x-api-key': apiKey },
+        })
+        const status = task.status?.toLowerCase()
+        if (status === 'completed') {
+          const text = task.output?.text?.trim()
+          if (!text) throw new Error(`PiAPI task ${taskId} completed with no caption`)
+          return text
+        }
+        if (status === 'failed' || (task.error?.code && task.error.code !== 0)) {
+          const reason = task.error?.message || task.error?.raw_message || status
+          throw new Error(`PiAPI task ${taskId} failed: ${reason}`)
+        }
+      }
+      throw new Error(`PiAPI task ${taskId} did not finish within ${timeoutMs / 1000}s`)
+    },
+  }
+}
