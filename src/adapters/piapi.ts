@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import type { ImageCaptioner } from './types.js'
 import {
   PIAPI_BASE_URL,
@@ -28,6 +29,20 @@ interface TaskResponse {
     output?: { text?: string } | null
     error?: { code?: number; message?: string; raw_message?: string } | null
   }
+}
+
+/**
+ * Inserts a random JPEG comment right after the start-of-image marker, so every upload has
+ * unique bytes (and a unique base64 prefix) while the picture itself is unchanged. PiAPI has
+ * been seen returning one image's caption for a different image; this defeats a result cache
+ * keyed on the file's content. Non-JPEG input is returned as-is.
+ */
+export function withUniqueBytes(image: Buffer, nonce = randomBytes(8).toString('hex')): Buffer {
+  if (image.length < 4 || image[0] !== 0xff || image[1] !== 0xd8) return image
+  const comment = Buffer.from(nonce, 'ascii')
+  const header = Buffer.from([0xff, 0xfe, 0, 0])
+  header.writeUInt16BE(comment.length + 2, 2)
+  return Buffer.concat([image.subarray(0, 2), header, comment, image.subarray(2)])
 }
 
 // Booru tag lists carry bookkeeping tags: "artist:" and "meta:" often hold a watermark's text,
@@ -78,7 +93,7 @@ export function createPiapiCaptioner(
           model: PIAPI_MODEL,
           task_type: PIAPI_TASK_TYPE,
           input: {
-            image: image.toString('base64'),
+            image: withUniqueBytes(image).toString('base64'),
             prompt_style: promptStyle,
             caption_length: PIAPI_CAPTION_LENGTH,
           },

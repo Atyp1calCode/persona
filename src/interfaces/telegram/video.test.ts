@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { extractFrame } from './video.js'
+import { withUniqueBytes } from '../../adapters/piapi.js'
 
 function hasFfmpeg(): boolean {
   try {
@@ -46,6 +47,23 @@ describe.skipIf(!hasFfmpeg())('extractFrame', () => {
 
   it('handles clips shorter than a second', async () => {
     expect(isJpeg(await extractFrame(makeVideo(0.5)))).toBe(true)
+  })
+
+  it('still decodes as a normal image after a unique comment is added for PiAPI', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'persona-test-'))
+    try {
+      const frame = await extractFrame(makeVideo(2))
+      const salted = withUniqueBytes(frame)
+      expect(salted.length).toBeGreaterThan(frame.length)
+      const file = join(dir, 'salted.jpg')
+      writeFileSync(file, salted)
+      // ffmpeg exits non-zero (and prints errors) if the JPEG is malformed.
+      const result = spawnSync('ffmpeg', ['-v', 'error', '-i', file, '-f', 'null', '-'])
+      expect(result.stderr.toString()).toBe('')
+      expect(result.status).toBe(0)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   const leftovers = () => readdirSync(tmpdir()).filter((n) => n.startsWith('persona-frame-'))

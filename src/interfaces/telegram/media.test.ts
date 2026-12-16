@@ -132,6 +132,31 @@ describe('createMediaDescriber', () => {
     expect(await describe(api, photo)).toBe('woman, from behind, hood up, standing, solo')
   })
 
+  it("retries once when a different image gets the previous image's caption", async () => {
+    const { api, describe, captioner, logger } = setup()
+    const other: QuotedMedia = { ...photo, uniqueId: 'u9', fileId: 'f9' }
+    captioner.caption
+      .mockResolvedValueOnce('first image: a cat')
+      .mockResolvedValueOnce('first image: a cat') // stale answer for the second image
+      .mockResolvedValueOnce('second image: a dog')
+    expect(await describe(api, photo)).toBe('first image: a cat')
+    expect(await describe(api, other)).toBe('second image: a dog')
+    expect(captioner.caption).toHaveBeenCalledTimes(3)
+    expect(logger.info).toHaveBeenCalledWith(expect.stringContaining('repeated the previous'))
+  })
+
+  it('gives up when the stale caption comes back again', async () => {
+    const { api, describe, captioner, logger } = setup()
+    const other: QuotedMedia = { ...photo, uniqueId: 'u9', fileId: 'f9' }
+    captioner.caption.mockResolvedValue('same caption every time')
+    await describe(api, photo)
+    expect(await describe(api, other)).toBeUndefined()
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining('could not describe a photo'),
+      expect.objectContaining({ message: expect.stringContaining('previous image') }),
+    )
+  })
+
   it('caches by unique file id so repeats cost one run', async () => {
     const { api, describe, captioner } = setup()
     await describe(api, photo)

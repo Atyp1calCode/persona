@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { cleanTags, createPiapiCaptioner } from './piapi.js'
+import { cleanTags, createPiapiCaptioner, withUniqueBytes } from './piapi.js'
 
 const json = (body: unknown, status = 200) =>
   ({ ok: status < 400, status, json: async () => body }) as Response
@@ -109,5 +109,29 @@ describe('cleanTags', () => {
 
   it('throws when nothing but bookkeeping tags is left', () => {
     expect(() => cleanTags('artist:a, meta:b')).toThrow('bookkeeping')
+  })
+})
+
+describe('withUniqueBytes', () => {
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0xff, 0xd9])
+
+  it('inserts a comment segment right after the SOI marker and keeps the rest intact', () => {
+    const out = withUniqueBytes(jpeg, 'abcd1234abcd1234')
+    expect([...out.subarray(0, 4)]).toEqual([0xff, 0xd8, 0xff, 0xfe])
+    expect(out.readUInt16BE(4)).toBe(18)
+    expect(out.subarray(6, 22).toString('ascii')).toBe('abcd1234abcd1234')
+    expect(out.subarray(22)).toEqual(jpeg.subarray(2))
+  })
+
+  it('gives every upload different bytes and a different base64 prefix', () => {
+    const a = withUniqueBytes(jpeg).toString('base64')
+    const b = withUniqueBytes(jpeg).toString('base64')
+    expect(a).not.toBe(b)
+    expect(a.slice(0, 24)).not.toBe(b.slice(0, 24))
+  })
+
+  it('leaves non-JPEG data alone', () => {
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 0, 0, 0])
+    expect(withUniqueBytes(png)).toBe(png)
   })
 })

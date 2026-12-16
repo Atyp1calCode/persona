@@ -100,6 +100,9 @@ export function createMediaDescriber(
   { fetchFn = fetch, extractFrame: frameOf = extractFrame }: MediaDeps = {},
 ): MediaDescriber {
   const cache = new Map<string, string>()
+  // PiAPI has been seen answering a new image with the previous image's caption, so the last
+  // raw caption is kept to spot an identical answer for a different file.
+  let previous: { uniqueId: string; raw: string } | undefined
 
   async function download(api: TelegramFileApi, fileId: string): Promise<Buffer> {
     const { file_path } = await api.getFile(fileId)
@@ -130,7 +133,17 @@ export function createMediaDescriber(
       const image = await imageFor(api, media)
       if (!image) return undefined
       startedAt = Date.now()
-      const raw = await captioner.caption(image)
+      let raw = await captioner.caption(image)
+      if (previous && previous.uniqueId !== media.uniqueId && raw === previous.raw) {
+        logger.info(
+          `media: PiAPI repeated the previous image's caption for ${media.kind}; retrying`,
+        )
+        raw = await captioner.caption(image)
+        if (raw === previous.raw) {
+          throw new Error("PiAPI returned the previous image's caption again")
+        }
+      }
+      previous = { uniqueId: media.uniqueId, raw }
       // Timing only: the caption itself describes the image, so it stays out of the log group.
       logger.info(
         `media: PiAPI captioned ${media.kind} in ${formatSeconds(Date.now() - startedAt)}`,
