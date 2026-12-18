@@ -93,21 +93,21 @@ describe('createMediaDescriber', () => {
     expect(api.getFile).toHaveBeenCalledWith('t2')
   })
 
-  it('logs how long PiAPI took, without the caption', async () => {
+  it('logs how long the captioner took, without the caption', async () => {
     const { api, describe, logger } = setup()
     await describe(api, photo)
     expect(logger.info).toHaveBeenCalledWith(
-      expect.stringMatching(/^media: PiAPI captioned a photo in \d+\.\ds$/),
+      expect.stringMatching(/^media: captioner captioned a photo in \d+\.\ds$/),
     )
     expect(logger.info.mock.calls[0][0]).not.toContain('cat')
   })
 
-  it('reports how long PiAPI ran when it fails', async () => {
+  it('reports how long the captioner ran when it fails', async () => {
     const { api, describe, captioner, logger } = setup()
     captioner.caption.mockRejectedValue(new Error('PiAPI down'))
     await describe(api, photo)
     expect(logger.error).toHaveBeenCalledWith(
-      expect.stringMatching(/PiAPI gave up after \d+\.\ds/),
+      expect.stringMatching(/captioner gave up after \d+\.\ds/),
       expect.any(Error),
     )
   })

@@ -84,6 +84,8 @@ cp .env.example .env
 | `TELEGRAM_BOT_TOKEN`     | —                                                                   | Required when running in Telegram mode                                                                                                                                                                                                    |
 | `TELEGRAM_ALLOWED_IDS`   | —                                                                   | Comma-separated user/group IDs to allowlist (empty = allow all)                                                                                                                                                                           |
 | `TELEGRAM_ADMIN_IDS`     | —                                                                   | Comma-separated Telegram user IDs allowed to use `/facts` (in a private chat) to browse the facts learned in each group. Empty = command disabled                                                                                         |
+| `VENICE_API_KEY`         | —                                                                   | Enables image/video understanding using a Venice AI vision chat model (cents per thousand images). Takes precedence over `PIAPI_API_KEY`. Videos need `ffmpeg` on the server (otherwise Telegram's thumbnail is used)                     |
+| `VENICE_MODEL`           | `glm-5-3-flash-uncensored`                                          | Venice vision model used for captions; must support vision                                                                                                                                                                                |
 | `PIAPI_API_KEY`          | —                                                                   | Enables image/video understanding in Telegram: reply to a photo or video and mention the bot, and it gets a JoyCaption description (PiAPI, ~$0.01 per image). Videos need `ffmpeg` on the server (otherwise Telegram's thumbnail is used) |
 | `PIAPI_PROMPT_STYLE`     | `Descriptive`                                                       | How JoyCaption describes images: `Descriptive`, `Rule34 tag list`, `Danbooru tag list`, … Tag lists invent far fewer details than prose. Bookkeeping tags (`artist:`, `meta:`) are stripped                                               |
 | `TELEGRAM_LOG_CHAT_ID`   | —                                                                   | Chat/group ID to receive runtime error logs (uses `TELEGRAM_BOT_TOKEN`)                                                                                                                                                                   |
@@ -117,6 +119,7 @@ PORT=3000
 # TELEGRAM_BOT_TOKEN=your-token-here
 # TELEGRAM_ALLOWED_IDS=123456789,987654321
 # TELEGRAM_ADMIN_IDS=123456789
+# VENICE_API_KEY=your-venice-key
 # PIAPI_API_KEY=your-piapi-key
 # Optional: chat/group ID to receive runtime error logs (negative ID for groups)
 # TELEGRAM_LOG_CHAT_ID=-1001234567890

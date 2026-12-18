@@ -100,7 +100,7 @@ export function createMediaDescriber(
   { fetchFn = fetch, extractFrame: frameOf = extractFrame }: MediaDeps = {},
 ): MediaDescriber {
   const cache = new Map<string, string>()
-  // PiAPI has been seen answering a new image with the previous image's caption, so the last
+  // PiAPI was seen answering a new image with the previous image's caption, so the last
   // raw caption is kept to spot an identical answer for a different file.
   let previous: { uniqueId: string; raw: string } | undefined
 
@@ -136,17 +136,17 @@ export function createMediaDescriber(
       let raw = await captioner.caption(image)
       if (previous && previous.uniqueId !== media.uniqueId && raw === previous.raw) {
         logger.info(
-          `media: PiAPI repeated the previous image's caption for ${media.kind}; retrying`,
+          `media: captioner repeated the previous image's caption for ${media.kind}; retrying`,
         )
         raw = await captioner.caption(image)
         if (raw === previous.raw) {
-          throw new Error("PiAPI returned the previous image's caption again")
+          throw new Error("Captioner returned the previous image's caption again")
         }
       }
       previous = { uniqueId: media.uniqueId, raw }
       // Timing only: the caption itself describes the image, so it stays out of the log group.
       logger.info(
-        `media: PiAPI captioned ${media.kind} in ${formatSeconds(Date.now() - startedAt)}`,
+        `media: captioner captioned ${media.kind} in ${formatSeconds(Date.now() - startedAt)}`,
       )
       const withheld = MEDIA_AGE_TERMS.test(raw.replace(/_/g, ' '))
       // The flagged text itself is never logged or passed on; only the fixed notice is.
@@ -159,7 +159,7 @@ export function createMediaDescriber(
       const after =
         startedAt === undefined
           ? ''
-          : ` (PiAPI gave up after ${formatSeconds(Date.now() - startedAt)})`
+          : ` (captioner gave up after ${formatSeconds(Date.now() - startedAt)})`
       logger.error(`media: could not describe ${media.kind}${after}`, err)
       return undefined
     }

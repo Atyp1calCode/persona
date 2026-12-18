@@ -17,6 +17,7 @@ import { createWebServer } from './interfaces/web/server.js'
 import { createTelegramBot } from './interfaces/telegram/bot.js'
 import { createMediaDescriber } from './interfaces/telegram/media.js'
 import { createPiapiCaptioner } from './adapters/piapi.js'
+import { createVeniceCaptioner } from './adapters/venice.js'
 import {
   DEFAULT_EMBED_MODEL,
   DEFAULT_OPENAI_EMBED_MODEL,
@@ -30,6 +31,7 @@ import {
   DEFAULT_OPENROUTER_MODEL,
   DEFAULT_OLLAMA_MODEL,
   PIAPI_PROMPT_STYLES,
+  DEFAULT_VENICE_MODEL,
 } from './constants.js'
 
 function optionalNumber(value: string | undefined): number | undefined {
@@ -128,7 +130,8 @@ async function main() {
     // Thinking lines are written by the main chat LLM so they match what the persona is
     // allowed to say; the fallback list covers the pool's cold start.
     const thinkingPool = createThinkingPool(llm, thinking, logger)
-    // Optional: lets the bot "see" photos and videos it is asked about, via PiAPI's JoyCaption.
+    // Optional: lets the bot "see" photos and videos it is asked about. Venice (a vision chat
+    // model) is used when VENICE_API_KEY is set, otherwise PiAPI's JoyCaption.
     const requestedStyle = process.env.PIAPI_PROMPT_STYLE?.trim()
     const promptStyle = PIAPI_PROMPT_STYLES.find(
       (s) => s.toLowerCase() === requestedStyle?.toLowerCase(),
@@ -139,13 +142,18 @@ async function main() {
         `"${requestedStyle}" is not one of: ${PIAPI_PROMPT_STYLES.join(', ')}`,
       )
     }
-    const describeMedia = process.env.PIAPI_API_KEY
-      ? createMediaDescriber(
-          token,
-          createPiapiCaptioner(process.env.PIAPI_API_KEY, { promptStyle }),
-          logger,
-        )
-      : undefined
+    const veniceModel = process.env.VENICE_MODEL?.trim() || DEFAULT_VENICE_MODEL
+    const captioner = process.env.VENICE_API_KEY
+      ? createVeniceCaptioner(process.env.VENICE_API_KEY, { model: veniceModel })
+      : process.env.PIAPI_API_KEY
+        ? createPiapiCaptioner(process.env.PIAPI_API_KEY, { promptStyle })
+        : undefined
+    const captionerName = process.env.VENICE_API_KEY
+      ? `venice (${veniceModel})`
+      : process.env.PIAPI_API_KEY
+        ? 'piapi'
+        : 'off'
+    const describeMedia = captioner ? createMediaDescriber(token, captioner, logger) : undefined
     const bot = createTelegramBot(
       token,
       chatbot,
@@ -168,7 +176,7 @@ async function main() {
             process.env.OPENROUTER_API_KEY
               ? (process.env.OPENROUTER_MODEL ?? DEFAULT_OPENROUTER_MODEL)
               : (process.env.OLLAMA_MODEL ?? DEFAULT_OLLAMA_MODEL)
-          }, image captions: ${describeMedia ? 'on' : 'off'}`,
+          }, image captions: ${captionerName}`,
         ),
     })
   }

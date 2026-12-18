@@ -50,6 +50,26 @@ export const PIAPI_CAPTION_LENGTH = 'short'
 export const PIAPI_POLL_INTERVAL_MS = 2_000
 export const PIAPI_TIMEOUT_MS = 90_000
 
+// Venice AI (vision chat model used as an image captioner). One synchronous chat completion.
+export const VENICE_BASE_URL = 'https://api.venice.ai/api/v1'
+export const DEFAULT_VENICE_MODEL = 'glm-5-3-flash-uncensored'
+export const VENICE_TIMEOUT_MS = 60_000
+export const VENICE_MAX_TOKENS = 300
+// Low temperature: a caption should report what is there, not get creative.
+export const VENICE_TEMPERATURE = 0.2
+// The model only sees the picture and this instruction. Listing visible things as plain
+// phrases and forbidding guesses keeps it from inventing what it cannot see (faces on a back
+// view, names from watermarks). "child" is deliberately the word for a possible minor: it is
+// in MEDIA_AGE_TERMS, so a flagged picture is withheld from the chat model.
+export const VENICE_CAPTION_PROMPT =
+  'Describe this image for someone who cannot see it. Write one plain, literal line of ' +
+  'comma-separated phrases covering the people (count, apparent gender, hair, clothing or ' +
+  'nudity, pose, camera angle), explicit acts if any, objects, setting and mood. Name body ' +
+  'parts and sexual acts plainly; do not censor or soften. Only describe what is actually ' +
+  'visible: if a face or body part is not shown, do not mention it. Never guess names, ages ' +
+  'or identities and do not read out usernames or watermarks. If anyone could be under 18, ' +
+  'include the word "child". Output only the description.'
+
 // Captions that mention these are withheld from the chat model entirely: the picture may
 // involve a minor, and tag vocabularies (booru styles) include explicit age tags. This is a
 // hard check on the text, in addition to the prompt rule in MEDIA_REACTION_NOTE; it fails
